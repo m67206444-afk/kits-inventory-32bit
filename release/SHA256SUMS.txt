@@ -1,0 +1,2 @@
+a32b65c702d3a17a3299fd09b3c1ae6dcac97b61ca14e37c15672279734c5d7e  KitsInventory-Setup-1.0.0.exe
+3a9fc4ccc5f32b2d9ad28815b40a39cdc52f086c306f4cbc6604e9b9c013d23b  KitsInventory-Portable-1.0.0.exe

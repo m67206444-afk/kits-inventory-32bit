@@ -10,4 +10,3 @@ desktop/dist
 desktop/node_modules
 desktop/schema.sql
 desktop/*.db
-release/
