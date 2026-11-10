@@ -1,0 +1,18 @@
+import type { KitEventDTO, SlotDTO } from './types';
+
+export const EVENT_LABELS: Record<KitEventDTO['type'], string> = {
+  INTAKE: 'קליטה',
+  REPAIRED: 'הועבר לשמיש',
+  FAULT_REPORTED: 'דווחה תקלה',
+  MOVED: 'הועבר עמדה',
+  REMOVED: 'הוסר מהמערכת',
+};
+
+export const ZONE_LABELS = {
+  SERVICEABLE: 'שמיש',
+  UNSERVICEABLE: 'ממתין לתיקון',
+} as const;
+
+export function slotLabel(slot: Pick<SlotDTO, 'row' | 'col' | 'code'>): string {
+  return `שורה ${slot.row} · עמדה ${slot.col} (${slot.code})`;
+}

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <title>ניהול מלאי קיטים</title>
+    <style>
+      html, body { height: 100%; margin: 0; overflow: hidden; }
+      body {
+        display: grid; place-items: center; color: #fff; font-family: 'Segoe UI', Arial, sans-serif;
+        background: radial-gradient(ellipse at 50% 45%, #1d3256 0%, #0d1628 70%, #070c18 100%);
+      }
+      .box { text-align: center; }
+      .stage { position: relative; width: 300px; height: 300px; margin: 0 auto 26px; }
+      .logo { position: absolute; inset: 40px; width: 220px; height: 220px; filter: drop-shadow(0 0 28px rgba(224, 168, 74, 0.35)); animation: pulse 2.4s ease-in-out infinite; }
+      @keyframes pulse { 50% { filter: drop-shadow(0 0 40px rgba(224, 168, 74, 0.55)); } }
+      .orbit { position: absolute; inset: 0; animation: orbit 2.6s linear infinite; }
+      .orbit .missile { position: absolute; left: 50%; top: -14px; width: 150px; height: 43px; translate: -50% 0; filter: drop-shadow(0 6px 8px rgba(0,0,0,0.5)); }
+      @keyframes orbit { to { transform: rotate(360deg); } }
+      h1 { font-size: 22px; margin: 0 0 6px; }
+      p { margin: 0; color: #b9c3dc; }
+/* Missile – roll illusion (fins and strakes scale out of phase, sheen and stencil slide across the hull) */
+.missile { overflow: visible; }
+.missile .fin-a, .missile .fin-b, .missile .strake { transform-box: fill-box; transform-origin: center; }
+.missile.rolling .fin-a { animation: fin-roll 0.42s linear infinite; }
+.missile.rolling .fin-b, .missile.rolling .strake { animation: fin-roll 0.42s linear infinite -0.105s; }
+.missile.rolling .missile-sheen { animation: sheen-roll 0.21s linear infinite; }
+.missile.rolling .missile-stencil { animation: stencil-roll 0.42s linear infinite; }
+.missile .missile-flame { transform-box: fill-box; transform-origin: 100% 50%; animation: flame 0.09s ease-in-out infinite alternate; }
+@keyframes fin-roll {
+  0% { transform: scaleY(1); filter: brightness(1.15); }
+  25% { transform: scaleY(0.06); filter: brightness(0.75); }
+  50% { transform: scaleY(1); filter: brightness(1.15); }
+  75% { transform: scaleY(0.06); filter: brightness(0.75); }
+  100% { transform: scaleY(1); filter: brightness(1.15); }
+}
+@keyframes sheen-roll { from { transform: translateY(-6px); } to { transform: translateY(44px); } }
+@keyframes stencil-roll {
+  0% { transform: translateY(-26px); opacity: 0; }
+  30%, 60% { opacity: 1; }
+  100% { transform: translateY(26px); opacity: 0; }
+}
+@keyframes flame { from { transform: scaleX(0.85); opacity: 0.85; } to { transform: scaleX(1.15); opacity: 1; } }
+
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <div class="stage">
+        <img class="logo" src="logo.png" alt="" />
+        <div class="orbit">
+          <svg class="missile rolling" viewBox="0 0 420 120" aria-hidden="true">
+      <defs>
+        <linearGradient id="body-s" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#3a3d36" />
+          <stop offset="0.28" stop-color="#9da291" />
+          <stop offset="0.42" stop-color="#d6d9cb" />
+          <stop offset="0.62" stop-color="#737869" />
+          <stop offset="1" stop-color="#262823" />
+        </linearGradient>
+        <linearGradient id="nose-s" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#4d5056" />
+          <stop offset="0.32" stop-color="#cfd2d8" />
+          <stop offset="0.45" stop-color="#f4f5f7" />
+          <stop offset="0.7" stop-color="#8a8d93" />
+          <stop offset="1" stop-color="#2f3135" />
+        </linearGradient>
+        <linearGradient id="fin-s" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#c9ccd1" />
+          <stop offset="0.5" stop-color="#8d9096" />
+          <stop offset="1" stop-color="#4c4e53" />
+        </linearGradient>
+        <radialGradient id="flame-s" cx="0.75" cy="0.5" r="0.75">
+          <stop offset="0" stop-color="#fffbe6" />
+          <stop offset="0.3" stop-color="#ffd27a" />
+          <stop offset="0.65" stop-color="#ff8a2a" stop-opacity="0.75" />
+          <stop offset="1" stop-color="#ff5a00" stop-opacity="0" />
+        </radialGradient>
+        <clipPath id="hull-s">
+          <rect x="100" y="40" width="232" height="40" rx="5" />
+          <path d="M330 40 C372 42 404 50 420 60 C404 70 372 78 330 80 Z" />
+        </clipPath>
+      </defs>
+
+      <g class="missile-flame">
+        <ellipse cx="34" cy="60" rx="40" ry="11" fill="url(#flame-s)" />
+        <ellipse cx="52" cy="60" rx="14" ry="5" fill="#fff8dc" opacity="0.9" />
+      </g>
+
+      <path class="fin-b" d="M80 60 L56 20 L72 20 L112 60 L72 100 L56 100 Z" fill="url(#fin-s)" />
+      <path d="M58 47 L102 40 L102 80 L58 73 Z" fill="#45483f" />
+      <path class="fin-a" d="M70 60 L42 12 L62 12 L104 60 L62 108 L42 108 Z" fill="url(#fin-s)" />
+
+      <rect x="100" y="40" width="232" height="40" rx="5" fill="url(#body-s)" />
+      <path d="M330 40 C372 42 404 50 420 60 C404 70 372 78 330 80 Z" fill="url(#nose-s)" />
+
+      <g class="strake">
+        <rect x="178" y="35" width="96" height="6" rx="2" fill="url(#fin-s)" />
+        <rect x="178" y="79" width="96" height="6" rx="2" fill="url(#fin-s)" />
+      </g>
+
+      <g clip-path="url(#hull-s)">
+        <rect x="140" y="40" width="6" height="40" fill="#e0a03c" />
+        <rect x="318" y="40" width="8" height="40" fill="#e0a03c" />
+        <text class="missile-stencil" x="196" y="64" font-size="12" font-weight="700" fill="#eef0e6" font-family="Arial, sans-serif">
+          GBU-31 JDAM
+        </text>
+        <rect class="missile-sheen" x="90" y="34" width="340" height="9" fill="#ffffff" opacity="0.32" />
+      </g>
+    </svg>
+        </div>
+      </div>
+      <h1>ניהול מלאי קיטים</h1>
+      <p>טוען את המערכת…</p>
+    </div>
+  </body>
+</html>

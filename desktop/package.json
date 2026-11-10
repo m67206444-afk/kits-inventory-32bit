@@ -1,0 +1,76 @@
+{
+  "name": "kits-inventory-desktop",
+  "version": "1.0.0",
+  "description": "ניהול מלאי קיטים",
+  "author": "Kits Inventory",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "local.kits.inventory",
+    "productName": "Kits Inventory",
+    "copyright": "Kits Inventory",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "splash.html",
+      "logo.png"
+    ],
+    "extraResources": [
+      {
+        "from": "server",
+        "to": "server"
+      }
+    ],
+    "publish": null,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "signAndEditExecutable": true,
+      "legalTrademarks": "Kits Inventory"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ניהול מלאי קיטים",
+      "uninstallDisplayName": "ניהול מלאי קיטים",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "KitsInventory-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "KitsInventory-Portable-${version}.exe"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ]
+    }
+  }
+}

@@ -1,0 +1,87 @@
+// Local single-machine mode (no Docker, no Postgres). Kept in sync with schema.prisma.
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "windows"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("LOCAL_DATABASE_URL")
+}
+
+enum Zone {
+  SERVICEABLE
+  UNSERVICEABLE
+}
+
+enum KitStatus {
+  SERVICEABLE
+  UNSERVICEABLE
+  REMOVED
+}
+
+enum KitEventType {
+  INTAKE
+  REPAIRED
+  FAULT_REPORTED
+  MOVED
+  REMOVED
+}
+
+model User {
+  id           String     @id @default(cuid())
+  username     String     @unique
+  passwordHash String
+  fullName     String
+  roleTitle    String     @default("")
+  /// 1 basic, 2 view, 3 operate, 4 admin
+  clearance    Int        @default(1)
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  events       KitEvent[]
+}
+
+model Slot {
+  id        String @id @default(cuid())
+  code      String @unique
+  zone      Zone
+  row       Int
+  col       Int
+  /// Serviceable zone only: slots sharing a pairIndex in a row are drawn as one pair
+  pairIndex Int?
+  kit       Kit?
+
+  @@unique([zone, row, col])
+}
+
+model Kit {
+  id               String     @id @default(cuid())
+  sku              String
+  serial           String     @unique
+  status           KitStatus
+  faultDescription String?
+  intakeDate       DateTime   @default(now())
+  slotId           String?    @unique
+  slot             Slot?      @relation(fields: [slotId], references: [id])
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  events           KitEvent[]
+
+  @@index([status])
+}
+
+model KitEvent {
+  id        String       @id @default(cuid())
+  kitId     String
+  kit       Kit          @relation(fields: [kitId], references: [id], onDelete: Cascade)
+  type      KitEventType
+  fromSlot  String?
+  toSlot    String?
+  note      String?
+  userId    String
+  user      User         @relation(fields: [userId], references: [id])
+  createdAt DateTime     @default(now())
+
+  @@index([kitId, createdAt])
+}

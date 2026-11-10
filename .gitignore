@@ -1,0 +1,13 @@
+node_modules
+.next
+.env
+*.log
+next-env.d.ts
+tsconfig.tsbuildinfo
+prisma/local.db*
+desktop/server
+desktop/dist
+desktop/node_modules
+desktop/schema.sql
+desktop/*.db
+release/
