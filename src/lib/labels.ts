@@ -16,3 +16,10 @@ export const ZONE_LABELS = {
 export function slotLabel(slot: Pick<SlotDTO, 'row' | 'col' | 'code'>): string {
   return `שורה ${slot.row} · עמדה ${slot.col} (${slot.code})`;
 }
+
+export const AREA_LABELS: Record<string, string> = {
+  S: 'שמיש',
+  U: 'ממתין לתיקון א׳',
+  U2: 'ממתין לתיקון ב׳',
+  U3: 'ממתין לתיקון ג׳',
+};

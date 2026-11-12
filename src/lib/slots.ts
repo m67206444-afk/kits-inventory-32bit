@@ -3,7 +3,7 @@ import type { SlotDTO } from './types';
 
 export async function loadSlots(db: PrismaClient): Promise<SlotDTO[]> {
   const slots = await db.slot.findMany({
-    orderBy: [{ zone: 'asc' }, { row: 'asc' }, { col: 'asc' }],
+    orderBy: [{ area: 'asc' }, { row: 'asc' }, { col: 'asc' }],
     include: {
       kit: { select: { id: true, sku: true, serial: true, status: true, faultDescription: true, intakeDate: true } },
     },
@@ -11,6 +11,7 @@ export async function loadSlots(db: PrismaClient): Promise<SlotDTO[]> {
   return slots.map((s) => ({
     id: s.id,
     code: s.code,
+    area: s.area,
     zone: s.zone,
     row: s.row,
     col: s.col,

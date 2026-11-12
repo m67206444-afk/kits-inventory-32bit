@@ -12,6 +12,7 @@ export type KitDTO = {
 export type SlotDTO = {
   id: string;
   code: string;
+  area: string;
   zone: Zone;
   row: number;
   col: number;

@@ -45,6 +45,8 @@ model User {
 model Slot {
   id        String @id @default(cuid())
   code      String @unique
+  /// Map area the slot belongs to (e.g. "S", "U", "U2", "U3"); several areas can share a zone
+  area      String @default("")
   zone      Zone
   row       Int
   col       Int
@@ -52,7 +54,7 @@ model Slot {
   pairIndex Int?
   kit       Kit?
 
-  @@unique([zone, row, col])
+  @@index([area])
 }
 
 model Kit {

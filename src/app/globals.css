@@ -124,32 +124,37 @@ h1, h2, h3, p { margin: 0; }
 .sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-inline-end: 4px; border: 1px solid #0003; }
 .sw.empty { background: var(--empty-bg); } .sw.ok { background: var(--ok-bg); } .sw.bad { background: var(--bad-bg); }
 
-/* Floor plan */
-.room-scroll { overflow-x: auto; padding-bottom: 6px; }
-.room {
-  position: relative; display: flex; gap: 40px; align-items: flex-start; min-width: min-content;
-  background: #fbfaf6; padding: 22px 24px 70px; border-radius: 4px;
-  border: 7px solid transparent;
-  border-image: repeating-linear-gradient(45deg, #1b2740 0 1.5px, #fbfaf6 1.5px 6px) 7;
+/* Floor plan – traced building drawing; 1 kit square = 5.7 × 6.5 drawing units */
+.room-scroll { overflow: auto; padding-bottom: 6px; border-radius: 6px; border: 1px solid var(--line); background: #fbfaf6; }
+.plan {
+  --u: calc(var(--w) / 5.7);
+  --v: calc(var(--h) / 6.5);
+  position: relative; flex: none; margin: 0 auto;
 }
-.zone { flex: none; }
-.zone-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; border-bottom: 2px solid var(--ink); padding-bottom: 4px; margin-bottom: 8px; }
-.zone-head h2 { font-size: 18px; }
-.zone-count { font-size: 12px; color: var(--muted); }
-.zone-grid { display: flex; flex-direction: column; }
-.grid-row { display: flex; align-items: stretch; gap: 14px; }
-.grid-row.counter { border-bottom: 3px solid var(--ink); padding-bottom: 0; margin-bottom: 6px; }
-.row-num { width: 18px; display: grid; place-items: center; font-size: 11px; color: var(--muted); }
-.pair, .run { display: flex; }
-.pair { border-inline: 0; }
+.plan-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.plan-lines path, .plan-lines rect { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: square; }
+.plan-lines .wall path { stroke: var(--ink); stroke-width: 5; }
+.plan-lines .thin path, .plan-lines .thin rect { stroke: var(--ink); stroke-width: 1.5; }
+.plan-lines .entry path { stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.plan-room, .plan-fixture { position: absolute; display: grid; place-items: center; text-align: center; color: var(--ink); pointer-events: none; }
+.plan-room { font-size: 20px; font-style: italic; }
+.plan-room.big { font-size: 30px; }
+.plan-fixture { font-size: 13px; font-weight: 600; line-height: 1.15; padding: 2px; overflow: hidden; }
+.plan-fixture.vertical span { writing-mode: vertical-rl; font-size: 15px; letter-spacing: 1px; }
+.plan-entry-label { position: absolute; translate: -50% 0; font-size: 14px; font-weight: 700; color: var(--ink); }
+.plan-area { position: absolute; display: grid; direction: ltr; outline: 2px solid var(--ink); outline-offset: -1px; }
+.plan-area-tag {
+  position: absolute; translate: -50% -100%; white-space: nowrap; z-index: 2;
+  background: var(--navy); color: #fff; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px;
+}
+.plan-area-tag span { font-weight: 400; opacity: 0.75; margin-inline-start: 4px; }
+.plan-area-tag.area-S { background: #1f7a43; }
 .cell {
   position: relative; width: var(--w); height: var(--h); border: 1px solid var(--ink); margin: 0 -0.5px -0.5px 0;
   display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1px; padding: 14px 2px 2px;
   background: var(--empty-bg); overflow: hidden; border-radius: 0;
 }
-.pair .cell:last-child { border-inline-end: 3px solid var(--ink); }
-.pair .cell:first-child { border-inline-start: 3px solid var(--ink); }
-.pair .cell:first-child:not(:last-child) { border-inline-start: 3px solid var(--ink); }
+.cell.pair-split { border-left: 3px solid var(--ink); }
 .cell.empty:not(:disabled):hover { background: #d6dae2; }
 .cell.ok { background: var(--ok-bg); } .cell.ok:hover { background: #b4e2c2; }
 .cell.bad { background: var(--bad-bg); } .cell.bad:hover { background: #f2b3b3; }
@@ -157,21 +162,6 @@ h1, h2, h3, p { margin: 0; }
 .cell-tag { position: absolute; top: 2px; inset-inline-start: 4px; font-size: 10px; color: #3b4660; }
 .cell-serial { font-size: 12px; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell-sku { font-size: 10px; color: #3b4660; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-side { flex: 1; min-width: 220px; align-self: stretch; display: flex; flex-direction: column; padding-top: 40px; }
-.waiting-room { font-size: 24px; font-style: italic; color: var(--ink); padding: calc(var(--h) * 3) 0 0 12px; text-align: center; flex: none; }
-.side-bottom { margin-top: auto; margin-bottom: calc(var(--h) * 2); display: flex; gap: 20px; align-items: flex-end; }
-.hazmat { border: 2.5px solid var(--ink); padding: 14px 10px; font-size: 14px; }
-.worktable { flex: 1; border-inline-start: 2.5px solid var(--ink); border-bottom: 2.5px solid var(--ink); border-radius: 0 0 40px 0; padding: 4px 12px 14px; font-size: 14px; }
-.door { position: absolute; bottom: 8px; inset-inline-start: 8px; width: 60px; height: 60px; border: 1.5px solid var(--ink); border-radius: 100% 0 0 0; font-size: 12px; display: grid; place-items: end center; padding-bottom: 4px; }
-.door { inset-inline-start: auto; right: -7px; border-radius: 0 100% 0 0; transform: scaleX(-1); }
-.door span { transform: scaleX(-1); }
-
-@media (max-width: 860px) {
-  .room { flex-direction: column; gap: 24px; padding: 14px 10px 24px; align-items: center; }
-  .room-side, .door { display: none; }
-  .row-num { width: 14px; }
-  .grid-row { gap: 8px; }
-}
 
 /* Modal */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(10,16,30,0.55); z-index: 60; display: grid; place-items: center; padding: 14px; overflow-y: auto; }
@@ -320,3 +310,8 @@ h1, h2, h3, p { margin: 0; }
 .intro-skip { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; color: rgba(255, 255, 255, 0.45); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .missile * { animation: none !important; } }
 .toast { max-width: calc(100vw - 32px); overflow-wrap: anywhere; text-align: center; }
+
+.content:has(.plan-page) { max-width: none; }
+.plan-zoom { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.plan-zoom .btn.small { min-width: 40px; }
+.plan-zoomed { width: max-content; margin: 0 auto; }

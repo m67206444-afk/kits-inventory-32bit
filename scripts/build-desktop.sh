@@ -22,7 +22,7 @@ cp -r .next/static "$OUT/.next/static"
 cp -r public "$OUT/public"
 cp -r node_modules/.prisma/client "$OUT/node_modules/.prisma/"
 cp -r node_modules/bcryptjs "$OUT/node_modules/"
-cp prisma/seed.mjs desktop/init-db.mjs desktop/schema.sql "$OUT/prisma/"
+cp prisma/seed.mjs desktop/init-db.mjs desktop/schema.sql desktop/upgrade-*.sql "$OUT/prisma/"
 
 # Restore the default (Postgres) client for the regular web build.
 npx prisma generate

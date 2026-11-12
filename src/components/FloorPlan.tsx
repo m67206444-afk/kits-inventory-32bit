@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/client';
-import type { SlotDTO, Zone } from '@/lib/types';
+import type { SlotDTO } from '@/lib/types';
+import BuildingPlan from './BuildingPlan';
 import FaultDialog from './dialogs/FaultDialog';
 import IntakeDialog from './dialogs/IntakeDialog';
 import MoveDialog from './dialogs/MoveDialog';
@@ -19,88 +20,42 @@ type Dialog =
 
 type Props = { initialSlots: SlotDTO[]; canOperate: boolean };
 
-function groupRows(slots: SlotDTO[]): [number, SlotDTO[]][] {
-  const rows = new Map<number, SlotDTO[]>();
-  for (const s of slots) rows.set(s.row, [...(rows.get(s.row) ?? []), s]);
-  return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([row, list]) => [row, list.sort((a, b) => a.col - b.col)]);
-}
-
-type ZoneGridProps = {
-  title: string;
-  zone: Zone;
-  slots: SlotDTO[];
-  canOperate: boolean;
-  counterAfterRow?: number;
-  onSelect: (slot: SlotDTO) => void;
-};
-
-function Cell({ slot, canOperate, onSelect }: { slot: SlotDTO; canOperate: boolean; onSelect: (s: SlotDTO) => void }) {
-  const kit = slot.kit;
-  const state = !kit ? 'empty' : kit.status === 'SERVICEABLE' ? 'ok' : 'bad';
-  const label = kit
-    ? `עמדה ${slot.code}, ${kit.status === 'SERVICEABLE' ? 'שמיש' : 'ממתין לתיקון'}, מספר סידורי ${kit.serial}`
-    : `עמדה ${slot.code}, פנויה`;
-  return (
-    <button
-      className={`cell ${state}`}
-      onClick={() => onSelect(slot)}
-      disabled={!kit && !canOperate}
-      aria-label={label}
-      title={kit ? `${kit.serial} · ${kit.sku}` : 'עמדה פנויה'}
-    >
-      <span className="cell-tag">{slot.col}</span>
-      {kit && (
-        <>
-          <span className="cell-serial" dir="ltr">
-            {kit.serial}
-          </span>
-          <span className="cell-sku" dir="ltr">
-            {kit.sku}
-          </span>
-        </>
-      )}
-    </button>
-  );
-}
-
-function ZoneGrid({ title, zone, slots, canOperate, counterAfterRow, onSelect }: ZoneGridProps) {
-  const rows = useMemo(() => groupRows(slots), [slots]);
-  const total = slots.length;
-  const used = slots.filter((s) => s.kit).length;
-  return (
-    <section className={`zone zone-${zone.toLowerCase()}`} aria-label={title}>
-      <header className="zone-head">
-        <h2>{title}</h2>
-        <span className="zone-count">
-          {used}/{total}
-        </span>
-      </header>
-      <div className="zone-grid">
-        {rows.map(([row, cells]) => {
-          const groups = zone === 'SERVICEABLE' ? [...new Set(cells.map((c) => c.pairIndex))] : [null];
-          return (
-            <div key={row} className={`grid-row${counterAfterRow === row ? ' counter' : ''}`}>
-              <span className="row-num" aria-hidden>
-                {row}
-              </span>
-              {groups.map((g) => (
-                <div key={String(g)} className={zone === 'SERVICEABLE' ? 'pair' : 'run'}>
-                  {cells
-                    .filter((c) => (g === null ? true : c.pairIndex === g))
-                    .map((c) => (
-                      <Cell key={c.id} slot={c} canOperate={canOperate} onSelect={onSelect} />
-                    ))}
-                </div>
-              ))}
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
+const ZOOM_MIN = 0.3;
+const ZOOM_MAX = 1.5;
+const ZOOM_STEP = 0.1;
+const ZOOM_KEY = 'plan-zoom';
 
 export default function FloorPlan({ initialSlots, canOperate }: Props) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [zoom, setZoomState] = useState(1);
+
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem(ZOOM_KEY));
+      if (saved >= ZOOM_MIN && saved <= ZOOM_MAX) setZoomState(saved);
+    } catch {
+      /* storage unavailable: keep 100% */
+    }
+  }, []);
+
+  function setZoom(value: number) {
+    const next = Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value)) * 100) / 100;
+    setZoomState(next);
+    try {
+      localStorage.setItem(ZOOM_KEY, String(next));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function fitToScreen() {
+    const box = scrollRef.current;
+    const plan = box?.querySelector<HTMLElement>('.plan');
+    if (!box || !plan) return;
+    const natural = plan.offsetWidth;
+    if (natural > 0) setZoom(Math.floor(((box.clientWidth - 8) / natural) * 100) / 100);
+  }
+
   const [slots, setSlots] = useState(initialSlots);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState('');
@@ -189,27 +144,24 @@ export default function FloorPlan({ initialSlots, canOperate }: Props) {
         </span>
       </div>
 
-      <div className="room-scroll">
-        <div className="room">
-          <ZoneGrid title="שמיש" zone="SERVICEABLE" slots={serviceable} canOperate={canOperate} onSelect={select} />
-          <ZoneGrid
-            title="ממתין לתיקון"
-            zone="UNSERVICEABLE"
-            slots={unserviceable}
-            canOperate={canOperate}
-            counterAfterRow={10}
-            onSelect={select}
-          />
-          <div className="room-side" aria-hidden>
-            <div className="waiting-room">חדר ממתין</div>
-            <div className="side-bottom">
-              <div className="hazmat">חומ״ס</div>
-              <div className="worktable">שולחן עבודה</div>
-            </div>
-          </div>
-          <div className="door" aria-hidden>
-            <span>דלת</span>
-          </div>
+      <div className="plan-zoom" role="group" aria-label="תצוגת המפה">
+        <button className="btn small" onClick={() => setZoom(zoom - ZOOM_STEP)} disabled={zoom <= ZOOM_MIN} aria-label="הקטנה">
+          −
+        </button>
+        <button className="btn small" onClick={() => setZoom(1)} aria-label="גודל מקורי">
+          {Math.round(zoom * 100)}%
+        </button>
+        <button className="btn small" onClick={() => setZoom(zoom + ZOOM_STEP)} disabled={zoom >= ZOOM_MAX} aria-label="הגדלה">
+          +
+        </button>
+        <button className="btn small" onClick={fitToScreen}>
+          התאם למסך
+        </button>
+      </div>
+
+      <div className="room-scroll" ref={scrollRef}>
+        <div className="plan-zoomed" style={{ zoom }}>
+          <BuildingPlan slots={slots} canOperate={canOperate} onSelect={select} />
         </div>
       </div>
 
