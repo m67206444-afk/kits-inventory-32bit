@@ -1,0 +1,23 @@
+﻿התקנת תעודת החתימה (פעם אחת בכל מחשב)
+=====================================
+
+הקובץ KitsInventory-TestSigning.cer הוא תעודה ציבורית בלבד (בלי מפתח פרטי).
+הוא מאפשר ל-Windows לזהות שקבצי התוכנה חתומים ולא שונו.
+
+דרך א' – PowerShell כמנהל (מומלץ):
+  1. קליק ימני על התחל -> "Terminal (מנהל)" או "Windows PowerShell (מנהל)".
+  2. עבור לתיקייה שבה נמצא הקובץ, למשל:  cd $env:USERPROFILE\Downloads
+  3. הרץ:
+     Import-Certificate -FilePath .\KitsInventory-TestSigning.cer -CertStoreLocation Cert:\LocalMachine\Root
+     Import-Certificate -FilePath .\KitsInventory-TestSigning.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher
+
+דרך ב' – בלחיצות:
+  1. לחיצה כפולה על KitsInventory-TestSigning.cer -> "התקן אישור".
+  2. בחר "מחשב מקומי" -> "הצב את כל האישורים במאגר הבא" -> עיון ->
+     "רשויות אישורים בסיסיות מהימנות" -> הבא -> סיום.
+  3. חזור על שלבים 1-2, והפעם בחר את המאגר "מפרסמים מהימנים".
+
+בדיקה: קליק ימני על "Kits Inventory.exe" -> מאפיינים -> לשונית "חתימות דיגיטליות"
+-> פרטים. אמור להופיע "חתימה דיגיטלית זו תקינה".
+
+טביעת אצבע (SHA1) של התעודה: 43:0F:5A:34:12:2B:73:11:9A:FA:2D:7F:D9:EC:FB:C8:19:31:58:1B
