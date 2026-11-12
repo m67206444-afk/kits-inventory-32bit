@@ -15,6 +15,20 @@ app.commandLine.appendSwitch('disable-domain-reliability');
 app.commandLine.appendSwitch('no-pings');
 const serverDir = app.isPackaged ? path.join(process.resourcesPath, 'server') : path.join(__dirname, 'server');
 
+// Portable mode (e.g. a USB drive): a "KitsData" folder next to the program, or the single-file portable build,
+// keeps the database, settings, log and the embedded browser's own data next to the program instead of in %APPDATA%.
+// Must run before the app is ready so Chromium never creates its profile elsewhere.
+const programDir = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
+const portableDataDir = path.join(programDir, 'KitsData');
+const isPortable = app.isPackaged && (Boolean(process.env.PORTABLE_EXECUTABLE_DIR) || fs.existsSync(portableDataDir));
+if (isPortable) {
+  fs.mkdirSync(portableDataDir, { recursive: true });
+  app.setPath('userData', portableDataDir);
+  app.setPath('sessionData', path.join(portableDataDir, 'browser'));
+  app.setPath('crashDumps', path.join(portableDataDir, 'crashes'));
+  app.setPath('logs', portableDataDir);
+}
+
 let serverProcess = null;
 let mainWindow = null;
 let logStream = null;
@@ -124,7 +138,7 @@ async function start() {
   const dataDir = app.getPath('userData');
   fs.mkdirSync(dataDir, { recursive: true });
   logStream = fs.createWriteStream(path.join(dataDir, 'app.log'), { flags: 'a' });
-  log(`Starting ${app.getVersion()} - data dir ${dataDir}`);
+  log(`Starting ${app.getVersion()} - data dir ${dataDir}${isPortable ? " (portable)" : ""}`);
 
   const cfg = loadConfig(dataDir);
   const env = {

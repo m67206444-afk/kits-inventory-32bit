@@ -145,10 +145,28 @@ export default function UserAdmin({ initialUsers, currentUserId }: Props) {
   const [form, setForm] = useState<null | { editing: UserDTO | null }>(null);
   const [toast, setToast] = useState('');
 
+  const [backingUp, setBackingUp] = useState(false);
+
+  function flash(msg: string, ms = 3500) {
+    setToast(msg);
+    setTimeout(() => setToast(''), ms);
+  }
+
+  async function backup() {
+    setBackingUp(true);
+    try {
+      const { path } = await api<{ path: string }>('/api/backup', { method: 'POST' });
+      flash(`הגיבוי נשמר: ${path}`, 8000);
+    } catch (err) {
+      flash(err instanceof Error ? err.message : 'הגיבוי נכשל', 6000);
+    } finally {
+      setBackingUp(false);
+    }
+  }
+
   async function saved(msg: string) {
     setForm(null);
-    setToast(msg);
-    setTimeout(() => setToast(''), 3500);
+    flash(msg);
     const data = await api<{ users: UserDTO[] }>('/api/users');
     setUsers(data.users);
   }
@@ -160,9 +178,14 @@ export default function UserAdmin({ initialUsers, currentUserId }: Props) {
           <h2 className="page-title">ניהול משתמשים</h2>
           <p className="muted">הוספה, עריכה והשבתה של משתמשים והרשאותיהם</p>
         </div>
-        <button className="btn primary" onClick={() => setForm({ editing: null })}>
-          משתמש חדש
-        </button>
+        <div className="toolbar-actions">
+          <button className="btn" onClick={backup} disabled={backingUp}>
+            {backingUp ? 'מגבה…' : 'גיבוי נתונים'}
+          </button>
+          <button className="btn primary" onClick={() => setForm({ editing: null })}>
+            משתמש חדש
+          </button>
+        </div>
       </div>
 
       <div className="table-wrap">

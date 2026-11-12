@@ -319,3 +319,4 @@ h1, h2, h3, p { margin: 0; }
 }
 .intro-skip { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; color: rgba(255, 255, 255, 0.45); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .missile * { animation: none !important; } }
+.toast { max-width: calc(100vw - 32px); overflow-wrap: anywhere; text-align: center; }
