@@ -1,2 +1,3 @@
-a32b65c702d3a17a3299fd09b3c1ae6dcac97b61ca14e37c15672279734c5d7e  KitsInventory-Setup-1.0.0.exe
-3a9fc4ccc5f32b2d9ad28815b40a39cdc52f086c306f4cbc6604e9b9c013d23b  KitsInventory-Portable-1.0.0.exe
+6e0bc333820fa6dfee03a30289c1b2c95496a0d8c141ebc7d6eed0f5fa4c373d  KitsInventory-Setup-1.0.0.exe
+2b9ab5f03ceb11c06bc015a19fb5a170450037e183887c3c20b15a35e135e652  KitsInventory-USB-part1.zip
+7be4f6c98c150909613d44074eed0775cb4c2acc68e6710be1033f7b87b52b48  KitsInventory-USB-part2.zip
