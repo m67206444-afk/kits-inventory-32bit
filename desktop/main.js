@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, session } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, session } = require('electron');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -7,6 +7,7 @@ const net = require('node:net');
 const path = require('node:path');
 
 const WINDOW_TITLE = 'ניהול מלאי קיטים';
+const WINDOW_BG = '#14203a';
 
 // Offline by design: stop Chromium background networking (component updates, dictionary downloads, etc.).
 app.commandLine.appendSwitch('disable-background-networking');
@@ -104,10 +105,17 @@ function createWindow() {
     minWidth: 380,
     minHeight: 600,
     title: WINDOW_TITLE,
-    backgroundColor: '#14203a',
+    backgroundColor: WINDOW_BG,
     autoHideMenuBar: true,
     show: false,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, devTools: !app.isPackaged },
+    webPreferences: {
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: false,
+      devTools: !app.isPackaged,
+      preload: path.join(__dirname, 'preload.js'),
+    },
   });
   mainWindow.on('page-title-updated', (e) => e.preventDefault());
   mainWindow.once('ready-to-show', () => mainWindow.show());
@@ -123,6 +131,50 @@ function blockExternalRequests() {
     const local = url.startsWith('file:') || url.startsWith('data:') || url.startsWith('devtools:') || (allowedOrigin && url.startsWith(`${allowedOrigin}/`));
     if (!local) log(`Blocked request: ${url}`);
     callback({ cancel: !local });
+  });
+}
+
+const PDF_FOOTER =
+  '<div style="width:100%;font-family:Arial,sans-serif;font-size:9px;color:#555;text-align:center;direction:rtl">' +
+  'עמוד <span class="pageNumber"></span> מתוך <span class="totalPages"></span></div>';
+
+// Saves the current report page as a PDF. Only the bundled local server's pages may ask for it.
+function registerPdfExport() {
+  ipcMain.handle('save-pdf', async (event, { fileName } = {}) => {
+    try {
+      if (!allowedOrigin || !event.senderFrame?.url.startsWith(`${allowedOrigin}/`)) return { ok: false, error: 'not allowed' };
+      const safeName = String(fileName || 'kits-report.pdf').replace(/[\\/:*?"<>|]/g, '_');
+      const dir = isPortable ? path.join(portableDataDir, 'reports') : app.getPath('documents');
+      fs.mkdirSync(dir, { recursive: true });
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const { canceled, filePath } = await dialog.showSaveDialog(win, {
+        title: 'שמירת דוח PDF',
+        defaultPath: path.join(dir, safeName),
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      });
+      if (canceled || !filePath) return { ok: false };
+      // The page margins show the window's own (dark) background, so print on white.
+      win.setBackgroundColor('#ffffff');
+      let pdf;
+      try {
+        pdf = await event.sender.printToPDF({
+          pageSize: 'A4',
+          printBackground: true,
+          displayHeaderFooter: true,
+          headerTemplate: '<div></div>',
+          footerTemplate: PDF_FOOTER,
+          margins: { top: 0.5, bottom: 0.6, left: 0.45, right: 0.45 },
+        });
+      } finally {
+        win.setBackgroundColor(WINDOW_BG);
+      }
+      fs.writeFileSync(filePath, pdf);
+      log(`PDF saved: ${filePath}`);
+      return { ok: true, filePath };
+    } catch (err) {
+      log(`PDF export failed: ${err.stack || err}`);
+      return { ok: false, error: err.message };
+    }
   });
 }
 
@@ -184,6 +236,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     blockExternalRequests();
+    registerPdfExport();
     start().catch((err) => {
       log(`Startup failed: ${err.stack || err}`);
       dialog.showErrorBox(WINDOW_TITLE, `לא ניתן להפעיל את התוכנה.\n${err.message}\n\nפרטים בקובץ:\n${path.join(app.getPath('userData'), 'app.log')}`);
