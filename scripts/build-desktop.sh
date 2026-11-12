@@ -37,7 +37,26 @@ if [ "${WITH_LINUX_TEST_BUILD:-0}" = "1" ]; then npx electron-builder --linux di
 find server/node_modules/.prisma/client -name 'libquery_engine-*.so.node' -delete
 find server/node_modules -maxdepth 1 \( -name '@img' -o -name 'sharp' \) -exec find {} -delete \;
 
+# Code signing: uses .signing/key.pem + cert.pem when present (see desktop/sign.js).
+if [ -f "$ROOT/.signing/key.pem" ] && [ -f "$ROOT/.signing/cert.pem" ]; then
+  export KITS_SIGN_KEY="$ROOT/.signing/key.pem" KITS_SIGN_CERT="$ROOT/.signing/cert.pem"
+  find server -name '*.node' -exec node sign.js {} +
+fi
+
 npx electron-builder --win "$@"
+
+# Every Windows binary in the package must carry a signature when signing is configured.
+if [ -n "${KITS_SIGN_KEY:-}" ]; then
+  unsigned=0
+  while IFS= read -r -d '' f; do
+    sig="$(mktemp -u)"
+    if ! osslsigncode extract-signature -in "$f" -out "$sig" >/dev/null 2>&1; then
+      echo "UNSIGNED: $f"; unsigned=1
+    fi
+    rm -f "$sig"
+  done < <(find dist/win-unpacked \( -name '*.exe' -o -name '*.dll' -o -name '*.node' \) -print0; find dist -maxdepth 1 -name '*.exe' -print0)
+  [ "$unsigned" = 0 ] && echo "All Windows binaries are signed."
+fi
 
 cd dist
 sha256sum KitsInventory-Setup-*.exe KitsInventory-Portable-*.exe > SHA256SUMS.txt

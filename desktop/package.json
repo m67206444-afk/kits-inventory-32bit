@@ -50,7 +50,17 @@
       ],
       "icon": "build/icon.png",
       "signAndEditExecutable": true,
-      "legalTrademarks": "Kits Inventory"
+      "legalTrademarks": "Kits Inventory",
+      "signtoolOptions": {
+        "sign": "./sign.js",
+        "signingHashAlgorithms": [
+          "sha256"
+        ]
+      },
+      "signDlls": true,
+      "signExts": [
+        ".node"
+      ]
     },
     "nsis": {
       "oneClick": false,
