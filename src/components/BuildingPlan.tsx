@@ -31,7 +31,7 @@ type Fixture = { x: number; y: number; w: number; h: number; label: string; vert
 
 const FIXTURES: Fixture[] = [
   { x: 80, y: 115, w: 14, h: 9, label: 'חומ״ס' },
-  { x: 104, y: 115, w: 22, h: 11, label: 'שולחן עבודה' },
+  { x: 104, y: 115, w: 22, h: 11, label: 'שולחן עבודה של רבנו' },
   { x: 72, y: 152, w: 17, h: 15, label: 'ארון סל״ס' },
   { x: 92, y: 152, w: 43, h: 14, label: 'עמדת הדרכה' },
   { x: 170, y: 167, w: 15, h: 112, label: 'חלקי חילוף', vertical: true },
@@ -129,7 +129,7 @@ export default function BuildingPlan({ slots, canOperate, onSelect }: Props) {
         מחסן
       </div>
       <div className="plan-room big" style={{ left: X(46), top: Y(16), width: X(81.5), height: Y(97) }}>
-        חדר ממתין
+        חדר המתנה
       </div>
       {FIXTURES.map((f) => (
         <div
