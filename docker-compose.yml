@@ -22,6 +22,8 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public
+      # Hostnames (besides localhost) this server answers to, comma-separated; protects against DNS rebinding
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost}
     ports:
       - "3000:3000"
 
