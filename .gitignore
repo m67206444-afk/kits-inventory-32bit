@@ -12,3 +12,6 @@ desktop/schema.sql
 desktop/*.db
 .signing/
 .superpowers/
+desktop/kits-catalog
+desktop/dev-portable
+release/KitsInventory-Portable/

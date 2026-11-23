@@ -22,10 +22,6 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public
-      SESSION_SECRET: ${SESSION_SECRET}
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-admin}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD}
     ports:
       - "3000:3000"
 

@@ -1,6 +1,5 @@
 // Runs the system on this machine without Docker or Postgres (SQLite file at prisma/local.db).
 import { spawn, spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -22,9 +21,7 @@ function run(cmd, args) {
 
 function ensureEnv() {
   if (existsSync('.env')) return;
-  const template = readFileSync('.env.example', 'utf8');
-  const secret = randomBytes(48).toString('base64url');
-  writeFileSync('.env', template.replace(/^SESSION_SECRET=.*$/m, `SESSION_SECRET=${secret}`));
+  writeFileSync('.env', readFileSync('.env.example', 'utf8'));
   console.log('Created .env from .env.example');
 }
 
@@ -86,7 +83,7 @@ function openBrowser(url) {
 async function waitAndOpen(url) {
   for (let i = 0; i < 120; i++) {
     try {
-      const res = await fetch(`${url}/login`);
+      const res = await fetch(`${url}/api/health`);
       if (res.ok) {
         console.log(`\nThe system is running: ${url}`);
         openBrowser(url);

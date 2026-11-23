@@ -1,6 +1,5 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, session } = require('electron');
 const { spawn } = require('node:child_process');
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const net = require('node:net');
@@ -13,21 +12,49 @@ const WINDOW_BG = '#14203a';
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
 app.commandLine.appendSwitch('disable-domain-reliability');
+app.commandLine.appendSwitch('disable-breakpad');
 app.commandLine.appendSwitch('no-pings');
-const serverDir = app.isPackaged ? path.join(process.resourcesPath, 'server') : path.join(__dirname, 'server');
 
-// Portable mode (e.g. a USB drive): a "KitsData" folder next to the program, or the single-file portable build,
-// keeps the database, settings, log and the embedded browser's own data next to the program instead of in %APPDATA%.
-// Must run before the app is ready so Chromium never creates its profile elsewhere.
-const programDir = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
-const portableDataDir = path.join(programDir, 'KitsData');
-const isPortable = app.isPackaged && (Boolean(process.env.PORTABLE_EXECUTABLE_DIR) || fs.existsSync(portableDataDir));
-if (isPortable) {
-  fs.mkdirSync(portableDataDir, { recursive: true });
-  app.setPath('userData', portableDataDir);
-  app.setPath('sessionData', path.join(portableDataDir, 'browser'));
-  app.setPath('crashDumps', path.join(portableDataDir, 'crashes'));
-  app.setPath('logs', portableDataDir);
+const serverDir = app.isPackaged ? path.join(process.resourcesPath, 'server') : path.join(__dirname, 'server');
+const bundledCatalog = app.isPackaged ? path.join(process.resourcesPath, 'kits-catalog', 'catalog.json') : path.join(__dirname, '..', 'data', 'kits-catalog', 'catalog.json');
+
+/*
+ * Portable, always: the program folder holds everything, so it can be copied to a USB drive and run on any PC.
+ *   <program folder>/Kits Inventory.exe
+ *   <program folder>/data/db/kits.db            database (+ db/backups)
+ *   <program folder>/data/kits-catalog/catalog.json
+ *   <program folder>/data/reports               saved PDF reports
+ *   <program folder>/data/logs/app.log
+ *   <program folder>/data/app                    the embedded browser's own files
+ * Nothing is written to %APPDATA% or any other fixed path. These paths are set before the app is ready,
+ * so Chromium never creates its profile anywhere else.
+ */
+const ROOT = app.isPackaged ? path.dirname(process.execPath) : path.join(__dirname, 'dev-portable');
+const DATA = path.join(ROOT, 'data');
+const DIRS = {
+  db: path.join(DATA, 'db'),
+  catalog: path.join(DATA, 'kits-catalog'),
+  reports: path.join(DATA, 'reports'),
+  logs: path.join(DATA, 'logs'),
+  app: path.join(DATA, 'app'),
+};
+const DB_FILE = path.join(DIRS.db, 'kits.db');
+const CATALOG_FILE = path.join(DIRS.catalog, 'catalog.json');
+
+let startupError = null;
+try {
+  for (const dir of Object.values(DIRS)) fs.mkdirSync(dir, { recursive: true });
+  const probe = path.join(DATA, '.write-test');
+  fs.writeFileSync(probe, 'ok');
+  fs.rmSync(probe);
+  app.setPath('userData', DIRS.app);
+  app.setPath('sessionData', path.join(DIRS.app, 'browser'));
+  app.setPath('crashDumps', path.join(DIRS.app, 'crashes'));
+  app.setPath('logs', DIRS.logs);
+  app.setPath('temp', path.join(DIRS.app, 'tmp'));
+  fs.mkdirSync(path.join(DIRS.app, 'tmp'), { recursive: true });
+} catch (err) {
+  startupError = err;
 }
 
 let serverProcess = null;
@@ -39,17 +66,24 @@ function log(line) {
   logStream?.write(`[${new Date().toISOString()}] ${line}\n`);
 }
 
-function loadConfig(dataDir) {
-  const file = path.join(dataDir, 'config.json');
-  try {
-    const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (typeof cfg.sessionSecret === 'string' && cfg.sessionSecret.length >= 32) return cfg;
-  } catch {
-    /* first run */
-  }
-  const cfg = { sessionSecret: crypto.randomBytes(48).toString('base64url') };
-  fs.writeFileSync(file, JSON.stringify(cfg, null, 2));
-  return cfg;
+/**
+ * One-time move to the portable layout: when this folder has no database yet, copy (never move or delete)
+ * the database of an earlier version — from the old "KitsData" folder next to the program, or from the
+ * old per-user install location. The old file is only read.
+ */
+function importLegacyDatabase() {
+  if (fs.existsSync(DB_FILE)) return;
+  const candidates = [path.join(ROOT, 'KitsData', 'kits.db')];
+  if (process.env.APPDATA) candidates.push(path.join(process.env.APPDATA, 'Kits Inventory', 'kits.db'));
+  const source = candidates.find((f) => fs.existsSync(f));
+  if (!source) return;
+  fs.copyFileSync(source, DB_FILE);
+  log(`Imported the database of an earlier version from ${source}`);
+}
+
+/** The catalog lives next to the program so it can be edited; restore the shipped copy if it is missing. */
+function ensureCatalog() {
+  if (!fs.existsSync(CATALOG_FILE) && fs.existsSync(bundledCatalog)) fs.copyFileSync(bundledCatalog, CATALOG_FILE);
 }
 
 function freePort(start) {
@@ -85,7 +119,7 @@ function waitForServer(url, timeoutMs = 60000) {
   const deadline = Date.now() + timeoutMs;
   return new Promise((resolve, reject) => {
     const attempt = () => {
-      const req = http.get(`${url}/login`, (res) => {
+      const req = http.get(`${url}/api/health`, (res) => {
         res.resume();
         if (res.statusCode === 200) return resolve();
         retry();
@@ -93,7 +127,7 @@ function waitForServer(url, timeoutMs = 60000) {
       req.on('error', retry);
       req.setTimeout(2000, () => req.destroy());
     };
-    const retry = () => (Date.now() > deadline ? reject(new Error('The internal server did not start in time')) : setTimeout(attempt, 400));
+    const retry = () => (Date.now() > deadline ? reject(new Error('The internal server did not start in time')) : setTimeout(attempt, 300));
     attempt();
   });
 }
@@ -122,11 +156,15 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, 'splash.html'));
 }
 
-// Offline by design: the window may only reach the bundled local server and its own files.
-function blockExternalRequests() {
-  session.defaultSession.setSpellCheckerEnabled(false);
-  session.defaultSession.setSpellCheckerDictionaryDownloadURL('http://127.0.0.1:9/');
-  session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+// Offline by design: the window may only reach the bundled local server and its own files,
+// and no web permission (camera, location, notifications, …) is ever granted.
+function lockDownSession() {
+  const ses = session.defaultSession;
+  ses.setSpellCheckerEnabled(false);
+  ses.setSpellCheckerDictionaryDownloadURL('http://127.0.0.1:9/');
+  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  ses.setPermissionCheckHandler(() => false);
+  ses.webRequest.onBeforeRequest((details, callback) => {
     const { url } = details;
     const local = url.startsWith('file:') || url.startsWith('data:') || url.startsWith('devtools:') || (allowedOrigin && url.startsWith(`${allowedOrigin}/`));
     if (!local) log(`Blocked request: ${url}`);
@@ -144,12 +182,10 @@ function registerPdfExport() {
     try {
       if (!allowedOrigin || !event.senderFrame?.url.startsWith(`${allowedOrigin}/`)) return { ok: false, error: 'not allowed' };
       const safeName = String(fileName || 'kits-report.pdf').replace(/[\\/:*?"<>|]/g, '_');
-      const dir = isPortable ? path.join(portableDataDir, 'reports') : app.getPath('documents');
-      fs.mkdirSync(dir, { recursive: true });
       const win = BrowserWindow.fromWebContents(event.sender);
       const { canceled, filePath } = await dialog.showSaveDialog(win, {
         title: 'שמירת דוח PDF',
-        defaultPath: path.join(dir, safeName),
+        defaultPath: path.join(DIRS.reports, safeName),
         filters: [{ name: 'PDF', extensions: ['pdf'] }],
       });
       if (canceled || !filePath) return { ok: false };
@@ -187,21 +223,16 @@ function lockNavigation(origin) {
 }
 
 async function start() {
-  const dataDir = app.getPath('userData');
-  fs.mkdirSync(dataDir, { recursive: true });
-  logStream = fs.createWriteStream(path.join(dataDir, 'app.log'), { flags: 'a' });
-  log(`Starting ${app.getVersion()} - data dir ${dataDir}${isPortable ? " (portable)" : ""}`);
+  logStream = fs.createWriteStream(path.join(DIRS.logs, 'app.log'), { flags: 'a' });
+  log(`Starting ${app.getVersion()} - portable folder ${ROOT}`);
+  importLegacyDatabase();
+  ensureCatalog();
 
-  const cfg = loadConfig(dataDir);
   const env = {
     NODE_ENV: 'production',
     NEXT_TELEMETRY_DISABLED: '1',
-    LOCAL_DATABASE_URL: `file:${path.join(dataDir, 'kits.db').replace(/\\/g, '/')}`,
-    SESSION_SECRET: cfg.sessionSecret,
-    COOKIE_SECURE: 'false',
-    SEED_ADMIN_USERNAME: 'יעקב אביגל',
-    SEED_ADMIN_PASSWORD: '123456',
-    SEED_ADMIN_FULLNAME: 'יעקב אביגל',
+    LOCAL_DATABASE_URL: `file:${DB_FILE.replace(/\\/g, '/')}`,
+    KITS_CATALOG_PATH: CATALOG_FILE,
   };
 
   createWindow();
@@ -213,7 +244,7 @@ async function start() {
   serverProcess.on('exit', (code) => {
     log(`Server exited with code ${code}`);
     if (!app.isQuitting) {
-      dialog.showErrorBox(WINDOW_TITLE, `השרת הפנימי נעצר באופן לא צפוי.\nפרטים בקובץ:\n${path.join(dataDir, 'app.log')}`);
+      dialog.showErrorBox(WINDOW_TITLE, `השרת הפנימי נעצר באופן לא צפוי.\nפרטים בקובץ:\n${path.join(DIRS.logs, 'app.log')}`);
       app.quit();
     }
   });
@@ -224,7 +255,16 @@ async function start() {
   await mainWindow.loadURL(origin);
 }
 
-if (!app.requestSingleInstanceLock()) {
+if (startupError) {
+  // The program folder is read-only (e.g. a locked drive): say so instead of writing anywhere else.
+  app.whenReady().then(() => {
+    dialog.showErrorBox(
+      WINDOW_TITLE,
+      `לא ניתן לכתוב לתיקיית התוכנה:\n${DATA}\n\nהתוכנה שומרת את כל הנתונים בתוך התיקייה שלה. העתק את התיקייה לכונן שמאפשר כתיבה (למשל דיסק און קי שאינו נעול) והפעל שוב.\n\n${startupError.message}`,
+    );
+    app.quit();
+  });
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
@@ -235,11 +275,11 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
-    blockExternalRequests();
+    lockDownSession();
     registerPdfExport();
     start().catch((err) => {
       log(`Startup failed: ${err.stack || err}`);
-      dialog.showErrorBox(WINDOW_TITLE, `לא ניתן להפעיל את התוכנה.\n${err.message}\n\nפרטים בקובץ:\n${path.join(app.getPath('userData'), 'app.log')}`);
+      dialog.showErrorBox(WINDOW_TITLE, `לא ניתן להפעיל את התוכנה.\n${err.message}\n\nפרטים בקובץ:\n${path.join(DIRS.logs, 'app.log')}`);
       app.quit();
     });
   });

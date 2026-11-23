@@ -11,8 +11,14 @@
       }
       .box { text-align: center; }
       .stage { position: relative; width: 300px; height: 300px; margin: 0 auto 26px; }
-      .logo { position: absolute; inset: 40px; width: 220px; height: 220px; filter: drop-shadow(0 0 28px rgba(224, 168, 74, 0.35)); animation: pulse 2.4s ease-in-out infinite; }
-      @keyframes pulse { 50% { filter: drop-shadow(0 0 40px rgba(224, 168, 74, 0.55)); } }
+      .stage { perspective: 900px; }
+      .logo { position: absolute; inset: 40px; width: 220px; height: 220px; filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.45)) drop-shadow(0 0 28px rgba(224, 168, 74, 0.35));
+        animation: tilt 6s ease-in-out infinite, pulse 2.4s ease-in-out infinite; }
+      @keyframes pulse { 50% { filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.45)) drop-shadow(0 0 40px rgba(224, 168, 74, 0.55)); } }
+      @keyframes tilt { 0%, 100% { transform: rotateX(8deg) rotateY(-10deg); } 50% { transform: rotateX(-6deg) rotateY(10deg); } }
+      h1, p { animation: rise 600ms cubic-bezier(0.23, 1, 0.32, 1) both; } p { animation-delay: 80ms; }
+      @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+      @media (prefers-reduced-motion: reduce) { .logo, .orbit, h1, p { animation: none !important; } }
       .orbit { position: absolute; inset: 0; animation: orbit 2.6s linear infinite; }
       .orbit .missile { position: absolute; left: 50%; top: -14px; width: 150px; height: 43px; translate: -50% 0; filter: drop-shadow(0 6px 8px rgba(0,0,0,0.5)); }
       @keyframes orbit { to { transform: rotate(360deg); } }

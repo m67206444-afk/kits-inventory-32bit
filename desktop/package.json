@@ -7,7 +7,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win"
+    "dist:win": "electron-builder --win dir"
   },
   "devDependencies": {
     "electron": "33.4.11",
@@ -31,19 +31,17 @@
       {
         "from": "server",
         "to": "server"
+      },
+      {
+        "from": "kits-catalog",
+        "to": "kits-catalog"
       }
     ],
     "publish": null,
     "win": {
       "target": [
         {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "portable",
+          "target": "dir",
           "arch": [
             "x64"
           ]
@@ -62,21 +60,6 @@
       "signExts": [
         ".node"
       ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowElevation": true,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "ניהול מלאי קיטים",
-      "uninstallDisplayName": "ניהול מלאי קיטים",
-      "deleteAppDataOnUninstall": false,
-      "artifactName": "KitsInventory-Setup-${version}.exe"
-    },
-    "portable": {
-      "artifactName": "KitsInventory-Portable-${version}.exe"
     },
     "linux": {
       "target": [
