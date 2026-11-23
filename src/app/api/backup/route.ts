@@ -1,5 +1,4 @@
-import { guarded } from '@/lib/api';
-import { Clearance } from '@/lib/rbac';
+import { route } from '@/lib/api';
 import { backupDatabase } from '@/lib/backup';
 
-export const POST = guarded(Clearance.Admin, async () => ({ path: await backupDatabase() }));
+export const POST = route(async () => ({ path: await backupDatabase() }));

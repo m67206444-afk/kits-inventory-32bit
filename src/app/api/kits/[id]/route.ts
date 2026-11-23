@@ -1,18 +1,16 @@
 import { prisma } from '@/lib/prisma';
-import { guarded, HttpError, readJson } from '@/lib/api';
-import { Clearance } from '@/lib/rbac';
+import { route, HttpError, readJson } from '@/lib/api';
 import { kitActionSchema } from '@/lib/validation';
 import { applyKitAction } from '@/lib/kits';
 import type { KitEventDTO } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
-export const GET = guarded<{ id: string }>(Clearance.View, async ({ params }) => {
+export const GET = route<{ id: string }>(async ({ params }) => {
   const events = await prisma.kitEvent.findMany({
     where: { kitId: params.id },
     orderBy: { createdAt: 'desc' },
     take: 50,
-    include: { user: { select: { fullName: true } } },
   });
   const result: KitEventDTO[] = events.map((e) => ({
     id: e.id,
@@ -20,18 +18,18 @@ export const GET = guarded<{ id: string }>(Clearance.View, async ({ params }) =>
     fromSlot: e.fromSlot,
     toSlot: e.toSlot,
     note: e.note,
-    user: e.user.fullName,
+    actor: e.actor,
     createdAt: e.createdAt.toISOString(),
   }));
   return { events: result };
 });
 
-export const POST = guarded<{ id: string }>(Clearance.Operate, async ({ user, req, params }) => {
+export const POST = route<{ id: string }>(async ({ req, params }) => {
   const input = kitActionSchema.parse(await readJson(req));
-  await applyKitAction(user.id, params.id, input);
+  await applyKitAction(params.id, input);
   return { ok: true };
 });
 
-export const DELETE = guarded<{ id: string }>(Clearance.Operate, async () => {
+export const DELETE = route<{ id: string }>(async () => {
   throw new HttpError(405, 'השתמש בפעולת הסרה');
 });

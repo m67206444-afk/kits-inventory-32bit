@@ -17,6 +17,8 @@ enum KitStatus {
   SERVICEABLE
   UNSERVICEABLE
   REMOVED
+  /// Packed for evacuation ("נארז לפינוי"); off the map, listed in its own category
+  PACKED
 }
 
 enum KitEventType {
@@ -25,20 +27,8 @@ enum KitEventType {
   FAULT_REPORTED
   MOVED
   REMOVED
-}
-
-model User {
-  id           String     @id @default(cuid())
-  username     String     @unique
-  passwordHash String
-  fullName     String
-  roleTitle    String     @default("")
-  /// 1 basic, 2 view, 3 operate, 4 admin
-  clearance    Int        @default(1)
-  active       Boolean    @default(true)
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
-  events       KitEvent[]
+  PACKED
+  NOTE_UPDATED
 }
 
 model Slot {
@@ -62,6 +52,10 @@ model Kit {
   serial           String     @unique
   status           KitStatus
   faultDescription String?
+  /// Optional free-text status note
+  note             String?
+  /// When the kit was packed for evacuation
+  packedAt         DateTime?
   intakeDate       DateTime   @default(now())
   slotId           String?    @unique
   slot             Slot?      @relation(fields: [slotId], references: [id])
@@ -80,8 +74,8 @@ model KitEvent {
   fromSlot  String?
   toSlot    String?
   note      String?
-  userId    String
-  user      User         @relation(fields: [userId], references: [id])
+  /// Name of who did it; only events from before user accounts were removed have one
+  actor     String?
   createdAt DateTime     @default(now())
 
   @@index([kitId, createdAt])

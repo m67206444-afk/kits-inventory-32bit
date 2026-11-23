@@ -7,6 +7,7 @@ export type KitRow = {
   sku: string;
   status: 'SERVICEABLE' | 'UNSERVICEABLE';
   faultDescription: string | null;
+  note: string | null;
   intakeDate: string;
   area: string;
   slotCode: string;
@@ -36,6 +37,7 @@ export async function loadKitRows(filter: StatusFilter): Promise<KitRow[]> {
       sku: k.sku,
       status: k.status as KitRow['status'],
       faultDescription: k.faultDescription,
+      note: k.note,
       intakeDate: k.intakeDate.toISOString(),
       area: k.slot!.area,
       slotCode: k.slot!.code,

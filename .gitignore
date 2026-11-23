@@ -11,3 +11,4 @@ desktop/node_modules
 desktop/schema.sql
 desktop/*.db
 .signing/
+.superpowers/

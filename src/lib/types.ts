@@ -6,6 +6,7 @@ export type KitDTO = {
   serial: string;
   status: Zone;
   faultDescription: string | null;
+  note: string | null;
   intakeDate: string;
 };
 
@@ -22,20 +23,12 @@ export type SlotDTO = {
 
 export type KitEventDTO = {
   id: string;
-  type: 'INTAKE' | 'REPAIRED' | 'FAULT_REPORTED' | 'MOVED' | 'REMOVED';
+  type: 'INTAKE' | 'REPAIRED' | 'FAULT_REPORTED' | 'MOVED' | 'REMOVED' | 'PACKED' | 'NOTE_UPDATED';
   fromSlot: string | null;
   toSlot: string | null;
   note: string | null;
-  user: string;
+  /** Who did it; only events from before user accounts were removed have one. */
+  actor: string | null;
   createdAt: string;
 };
 
-export type UserDTO = {
-  id: string;
-  username: string;
-  fullName: string;
-  roleTitle: string;
-  clearance: number;
-  active: boolean;
-  createdAt: string;
-};

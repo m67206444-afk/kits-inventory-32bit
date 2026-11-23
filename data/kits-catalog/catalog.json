@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "description": "קטלוג קיטים: מסח\"א (מק\"ט) -> שם הקיט, קבוצה וצבע. קיט ממתין לתיקון שהמסח\"א שלו מופיע כאן נצבע במפה בצבע הקבוצה.",
+  "groups": [
+    {
+      "id": "FB",
+      "label": "F/B",
+      "colorName": "orange",
+      "colorLabel": "כתום",
+      "fill": "#f08a24",
+      "ink": "#1b2740",
+      "kits": [
+        { "partNumber": "639370154", "name": "MK-82 F/B" },
+        { "partNumber": "639370139", "name": "MK-84 F/B" },
+        { "partNumber": "639370105", "name": "BLU-109 F/B" }
+      ]
+    },
+    {
+      "id": "UTC_BDI",
+      "label": "UTC / BDI",
+      "colorName": "blue",
+      "colorLabel": "כחול",
+      "fill": "#2a62c9",
+      "ink": "#ffffff",
+      "kits": [
+        { "partNumber": "639370493", "name": "MK-82 UTC" },
+        { "partNumber": "639370634", "name": "MK-84 UTC" },
+        { "partNumber": "639370675", "name": "MK-84 UTC" },
+        { "partNumber": "639370691", "name": "UTC - BLU 109" },
+        { "partNumber": "639371020", "name": "BDI MK-84 JMC" }
+      ]
+    },
+    {
+      "id": "SABRY",
+      "label": "SABRY / SBRY",
+      "colorName": "purple",
+      "colorLabel": "סגול",
+      "fill": "#6f45c4",
+      "ink": "#ffffff",
+      "kits": [
+        { "partNumber": "639370212", "name": "SBRY MK 82" },
+        { "partNumber": "639370535", "name": "SABRY 84" }
+      ]
+    },
+    {
+      "id": "AJ_NAJ",
+      "label": "AJ / NAJ",
+      "colorName": "yellow",
+      "colorLabel": "צהוב",
+      "fill": "#f5c518",
+      "ink": "#1b2740",
+      "kits": [
+        { "partNumber": "639370816", "name": "NAJ 82" },
+        { "partNumber": "639370907", "name": "AJ 82" },
+        { "partNumber": "639370717", "name": "NAJ 84" },
+        { "partNumber": "639370881", "name": "AJ 84" },
+        { "partNumber": "639370741", "name": "BLU NAJ 109" }
+      ]
+    }
+  ]
+}

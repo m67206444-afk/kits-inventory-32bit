@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { ZodError } from 'zod';
-import { getCurrentUser, type SessionUser } from './auth';
 
 export class HttpError extends Error {
   constructor(
@@ -12,7 +11,7 @@ export class HttpError extends Error {
   }
 }
 
-type Ctx<P> = { user: SessionUser; req: NextRequest; params: P };
+type Ctx<P> = { req: NextRequest; params: P };
 
 function sameOrigin(req: NextRequest): boolean {
   const origin = req.headers.get('origin');
@@ -22,6 +21,16 @@ function sameOrigin(req: NextRequest): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * The app has no user accounts, so write requests are protected against other web pages instead:
+ * they must come from this app's own origin and carry a JSON body (which a plain cross-site form cannot send).
+ */
+export function isAllowedWrite(req: NextRequest): boolean {
+  if (!sameOrigin(req)) return false;
+  const type = req.headers.get('content-type') ?? '';
+  return type.toLowerCase().startsWith('application/json');
 }
 
 export function toErrorResponse(error: unknown): NextResponse {
@@ -44,17 +53,11 @@ export function toErrorResponse(error: unknown): NextResponse {
   return NextResponse.json({ error: 'שגיאת שרת' }, { status: 500 });
 }
 
-export function guarded<P = Record<string, never>>(
-  minClearance: number,
-  handler: (ctx: Ctx<P>) => Promise<unknown>,
-) {
+export function route<P = Record<string, never>>(handler: (ctx: Ctx<P>) => Promise<unknown>) {
   return async (req: NextRequest, context: { params: Promise<P> }) => {
     try {
-      if (req.method !== 'GET' && !sameOrigin(req)) throw new HttpError(403, 'בקשה לא מורשית');
-      const user = await getCurrentUser();
-      if (!user) throw new HttpError(401, 'נדרשת התחברות');
-      if (user.clearance < minClearance) throw new HttpError(403, 'אין הרשאה לפעולה זו');
-      const data = await handler({ user, req, params: await context.params });
+      if (req.method !== 'GET' && !isAllowedWrite(req)) throw new HttpError(403, 'בקשה לא מורשית');
+      const data = await handler({ req, params: await context.params });
       return NextResponse.json(data ?? { ok: true });
     } catch (error) {
       return toErrorResponse(error);

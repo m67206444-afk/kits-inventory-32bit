@@ -6,9 +6,6 @@ export async function api<T = unknown>(url: string, init?: { method?: string; bo
     cache: 'no-store',
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && typeof window !== 'undefined' && window.location.pathname !== '/login') {
-    window.location.href = '/login';
-  }
   if (!res.ok) throw new Error((data as { error?: string }).error ?? 'הפעולה נכשלה');
   return data as T;
 }

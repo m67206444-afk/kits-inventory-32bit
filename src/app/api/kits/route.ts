@@ -1,10 +1,9 @@
-import { guarded, readJson } from '@/lib/api';
-import { Clearance } from '@/lib/rbac';
+import { route, readJson } from '@/lib/api';
 import { intakeSchema } from '@/lib/validation';
 import { intakeKit } from '@/lib/kits';
 
-export const POST = guarded(Clearance.Operate, async ({ user, req }) => {
+export const POST = route(async ({ req }) => {
   const input = intakeSchema.parse(await readJson(req));
-  const kit = await intakeKit(user.id, input);
+  const kit = await intakeKit(input);
   return { id: kit.id };
 });

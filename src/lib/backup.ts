@@ -25,7 +25,7 @@ export async function backupDatabase(): Promise<string> {
   if (!file) throw new HttpError(400, 'גיבוי זמין רק בגרסת התוכנה המקומית');
   const dir = path.join(path.dirname(file), 'backups');
   fs.mkdirSync(dir, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+  const stamp = new Date().toISOString().replace(/[:T.]/g, '-').slice(0, 23);
   const target = path.join(dir, `kits-manual-${stamp}.db`);
   await prisma.$executeRawUnsafe(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
   prune(dir, 'kits-manual-', KEEP);

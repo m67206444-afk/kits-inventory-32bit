@@ -6,6 +6,8 @@ export const EVENT_LABELS: Record<KitEventDTO['type'], string> = {
   FAULT_REPORTED: 'דווחה תקלה',
   MOVED: 'הועבר עמדה',
   REMOVED: 'הוסר מהמערכת',
+  PACKED: 'נארז לפינוי',
+  NOTE_UPDATED: 'עודכנה הערה',
 };
 
 export const ZONE_LABELS = {
