@@ -102,7 +102,8 @@ function freePort(start) {
 function runNode(script, env, { keepAlive = false } = {}) {
   const child = spawn(process.execPath, [script], {
     cwd: serverDir,
-    env: { ...process.env, ...env, ELECTRON_RUN_AS_NODE: '1' },
+    // Temporary files of the internal server also stay inside the program folder.
+    env: { ...process.env, ...env, TEMP: path.join(DIRS.app, 'tmp'), TMP: path.join(DIRS.app, 'tmp'), ELECTRON_RUN_AS_NODE: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });
@@ -256,14 +257,13 @@ async function start() {
 }
 
 if (startupError) {
-  // The program folder is read-only (e.g. a locked drive): say so instead of writing anywhere else.
-  app.whenReady().then(() => {
-    dialog.showErrorBox(
-      WINDOW_TITLE,
-      `לא ניתן לכתוב לתיקיית התוכנה:\n${DATA}\n\nהתוכנה שומרת את כל הנתונים בתוך התיקייה שלה. העתק את התיקייה לכונן שמאפשר כתיבה (למשל דיסק און קי שאינו נעול) והפעל שוב.\n\n${startupError.message}`,
-    );
-    app.quit();
-  });
+  // The program folder is read-only (e.g. a locked drive): say so and exit before Chromium starts, so nothing is
+  // written anywhere else (showErrorBox works before the app is ready).
+  dialog.showErrorBox(
+    WINDOW_TITLE,
+    `לא ניתן לכתוב לתיקיית התוכנה:\n${DATA}\n\nהתוכנה שומרת את כל הנתונים בתוך התיקייה שלה. העתק את התיקייה לכונן שמאפשר כתיבה (למשל דיסק און קי שאינו נעול) והפעל שוב.\n\n${startupError.message}`,
+  );
+  app.exit(1);
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {

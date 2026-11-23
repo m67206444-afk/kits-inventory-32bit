@@ -38,6 +38,33 @@ function runInit(url: string) {
   }
 }
 
+describe('an upgrade that fails part-way (power loss, unexpected data)', () => {
+  it('leaves the database exactly as it was, so the next start can retry', async () => {
+    const { url } = await oldDatabase();
+    const db = new PrismaClient({ datasourceUrl: url });
+    // Makes upgrade 003 fail after it has already created new_KitEvent (its INSERT … SELECT reads User.fullName).
+    await db.$executeRawUnsafe('ALTER TABLE "User" RENAME COLUMN "fullName" TO "name"');
+    await db.$disconnect();
+    expect(() => runInit(url)).toThrow();
+
+    const after = new PrismaClient({ datasourceUrl: url });
+    try {
+      const tables = (await after.$queryRawUnsafe<{ name: string }[]>("SELECT name FROM sqlite_master WHERE type='table'")).map((t) => t.name);
+      expect(tables).not.toContain('new_KitEvent');
+      expect(tables).toContain('User');
+      expect(tables).toContain('KitEvent');
+      expect(await after.$queryRawUnsafe<{ n: bigint }[]>('SELECT COUNT(*) AS n FROM "KitEvent"')).toEqual([{ n: 2n }]);
+      // Once the cause is gone, the next start completes the upgrade.
+      await after.$executeRawUnsafe('ALTER TABLE "User" RENAME COLUMN "name" TO "fullName"');
+      await after.$disconnect();
+      runInit(url);
+      expect((await after.kitEvent.findMany()).map((e) => e.actor)).toEqual(['ישראל ישראלי', 'ישראל ישראלי']);
+    } finally {
+      await after.$disconnect();
+    }
+  });
+});
+
 describe('upgrading a database from the previous release', () => {
   it('removes users, keeps every event with its user name, and adds note/packedAt', async () => {
     const { url } = await oldDatabase();

@@ -30,6 +30,30 @@ async function columns(table) {
   return rows.map((r) => r.name);
 }
 
+/**
+ * Applies one upgrade script atomically: either every statement takes effect or none does, so a crash,
+ * a pulled USB drive or unexpected data can never leave a half-upgraded database that blocks the next start.
+ * PRAGMAs have no effect inside a transaction, so they run around it.
+ */
+async function applyUpgrade(file) {
+  const all = statements(file);
+  const isPragma = (s) => /^PRAGMA\b/i.test(s);
+  // "… = OFF" pragmas (foreign keys off for table rebuilds) run before the transaction, "… = ON" after it.
+  const pragmasBefore = all.filter((s) => isPragma(s) && /=\s*OFF/i.test(s));
+  const pragmasAfter = all.filter((s) => isPragma(s) && /=\s*ON/i.test(s));
+  for (const s of pragmasBefore) await prisma.$executeRawUnsafe(s);
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        for (const s of all.filter((x) => !isPragma(x))) await tx.$executeRawUnsafe(s);
+      },
+      { timeout: 10 * 60 * 1000, maxWait: 60 * 1000 },
+    );
+  } finally {
+    for (const s of pragmasAfter) await prisma.$executeRawUnsafe(s);
+  }
+}
+
 async function tables() {
   const rows = await prisma.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type = 'table'");
   return rows.map((r) => r.name);
@@ -62,7 +86,7 @@ try {
       // One backup before the first upgrade of this run (several upgrades can run within the same second).
       if (!backedUp) await autoBackup('before-upgrade');
       backedUp = true;
-      for (const s of statements(upgrade.file)) await prisma.$executeRawUnsafe(s);
+      await applyUpgrade(upgrade.file);
       console.log(`Database upgraded: ${upgrade.file}`);
     }
   }

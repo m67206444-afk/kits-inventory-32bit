@@ -28,6 +28,8 @@ Double-click `start-local.bat` (or `npm install` then `npm run local`). SQLite f
 cp .env.example .env        # set DATABASE_URL / POSTGRES_PASSWORD
 docker compose up --build   # http://localhost:3000
 ```
+The server only answers to `localhost`/`127.0.0.1` (DNS-rebinding protection, since there are no user accounts).
+To open it from other PCs, set `ALLOWED_HOSTS` to the server's hostname/IP, e.g. `ALLOWED_HOSTS=kits-server,10.0.0.5`.
 
 ## Tests
 ```bash

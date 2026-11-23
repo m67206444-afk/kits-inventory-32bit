@@ -22,3 +22,9 @@ export function isAllowedHost(host: string | null | undefined, allowed: string |
     .filter(Boolean);
   return extra.includes('*') || extra.includes(name);
 }
+
+/** Shown (with HTTP 421) when the app is opened through a hostname it was not told about. */
+export const MISDIRECTED_MESSAGE =
+  'הבקשה נחסמה: התוכנה עונה רק לכתובת המקומית (127.0.0.1 / localhost).\n' +
+  'בהתקנת שרת (Docker) יש להוסיף את שם השרת או כתובת ה-IP שבהם משתמשים למשתנה ALLOWED_HOSTS (מופרד בפסיקים).\n\n' +
+  'Blocked: this app only answers to its local address. On a server install, add the hostname/IP to ALLOWED_HOSTS.';
