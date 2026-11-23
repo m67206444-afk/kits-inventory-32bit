@@ -456,13 +456,19 @@ html.is-dragging .cell.drop-no { cursor: not-allowed !important; }
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -1px 0 rgba(0,0,0,0.2), 0 1px 2px rgba(15,25,50,0.3);
 }
 .kit-head { flex-wrap: wrap; }
-.note-view { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.note-view span { white-space: pre-wrap; }
+.note-view { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.note-view span { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; flex: 1 1 200px; }
+.note-view .btn { flex-shrink: 0; white-space: nowrap; }
+.timeline { overflow-x: hidden; }
+.timeline li { min-width: 0; overflow-wrap: anywhere; }
 .note-block .field { margin-bottom: 8px; }
 .field > span small { font-weight: 400; }
 .confirm-box { animation: modal-in 180ms var(--ease-out) both; }
 .confirm-box.pack { background: #fff8ea; border-color: #ecd29e; }
 .swap-text { line-height: 1.7; margin-bottom: 14px; }
+/* Serial numbers have no spaces and can be 64 characters long: let them break instead of widening the dialog. */
+.confirm-box p, .swap-text, .kit-item-main strong, .kit-item-meta { overflow-wrap: anywhere; }
+.kit-item-main { min-width: 0; flex-wrap: wrap; }
 
 /* Color legend */
 .legend-intro { margin-bottom: 14px; color: #3b4660; }
