@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma';
-import { route, HttpError, readJson } from '@/lib/api';
+import { route, readJson } from '@/lib/api';
 import { kitActionSchema } from '@/lib/validation';
-import { applyKitAction } from '@/lib/kits';
+import { applyKitAction, deletePackedKit } from '@/lib/kits';
 import type { KitEventDTO } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -30,6 +30,8 @@ export const POST = route<{ id: string }>(async ({ req, params }) => {
   return { ok: true };
 });
 
-export const DELETE = route<{ id: string }>(async () => {
-  throw new HttpError(405, 'השתמש בפעולת הסרה');
+/** Deletes a row from the "packed for evacuation" list. Kits still on the map use the 'remove' action instead. */
+export const DELETE = route<{ id: string }>(async ({ params }) => {
+  await deletePackedKit(params.id);
+  return { ok: true };
 });

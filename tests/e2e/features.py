@@ -165,7 +165,35 @@ with sync_playwright() as p:
     check('entrance zone visible in focus', page.locator('section.area-S').evaluate('e => getComputedStyle(e).opacity') == '1')
     box = page.locator('.room-scroll').bounding_box()
     s_box = page.locator('section.area-S').bounding_box()
-    check('focused zone is magnified and inside the view', s_box['height'] > 0 and s_box['y'] >= box['y'] - 2 and s_box['y'] + s_box['height'] <= box['y'] + box['height'] + 2)
+    check('focused zone opens large: top in view, fills the view height', s_box['y'] >= box['y'] - 2 and s_box['height'] > box['height'] * 0.9)
+    pct = lambda: page.locator('.plan-zoom').get_by_role('button', name='גודל מקורי').inner_text()
+    check('focus view zoom starts at 100%', pct() == '100%')
+    w0 = s_box['width']
+    page.locator('.plan-zoom').get_by_role('button', name='הגדלה').click(); page.wait_for_timeout(600)
+    check('+ zooms in the focus view', pct() == '110%' and page.locator('section.area-S').bounding_box()['width'] > w0 * 1.05)
+    page.locator('.plan-zoom').get_by_role('button', name='הקטנה').click(); page.locator('.plan-zoom').get_by_role('button', name='הקטנה').click(); page.wait_for_timeout(600)
+    check('- zooms out the focus view', pct() == '90%' and page.locator('section.area-S').bounding_box()['width'] < w0 * 0.95)
+    page.get_by_role('button', name='התאם למסך').click(); page.wait_for_timeout(600)
+    fit_u = page.locator('section.area-U').bounding_box(); fit_s = page.locator('section.area-S').bounding_box()
+    check('"התאם למסך" fits the whole zone in the view', all(b['y'] >= box['y'] - 2 and b['y'] + b['height'] <= box['y'] + box['height'] + 2 for b in [fit_u, fit_s]))
+    page.locator('.plan-zoom').get_by_role('button', name='גודל מקורי').click(); page.wait_for_timeout(600)
+    check('percentage button returns to 100%', pct() == '100%' and abs(page.locator('section.area-S').bounding_box()['width'] - w0) < 2)
+    y0 = page.locator('section.area-S').bounding_box()['y']
+    page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    page.mouse.wheel(0, 300); page.wait_for_timeout(350)
+    check('mouse wheel pans the zoomed zone', page.locator('section.area-S').bounding_box()['y'] < y0 - 100)
+    page.mouse.wheel(0, -2000); page.wait_for_timeout(350)
+    check('panning stops at the edge of the zone', abs(page.locator('section.area-S').bounding_box()['y'] - y0) < 2)
+    page.keyboard.down('Control'); page.mouse.wheel(0, -300); page.keyboard.up('Control'); page.wait_for_timeout(350)
+    check('Ctrl + wheel zooms the focus view', int(pct().rstrip('%')) > 100)
+    page.locator('.plan-zoom').get_by_role('button', name='גודל מקורי').click(); page.wait_for_timeout(600)
+    gap = page.locator('section.area-S').bounding_box()
+    # drag the empty floor between the two areas upward
+    fx = (page.locator('section.area-U').bounding_box()['x'] + page.locator('section.area-U').bounding_box()['width'] + gap['x']) / 2
+    page.mouse.move(fx, box['y'] + box['height'] - 40); page.mouse.down()
+    page.mouse.move(fx, box['y'] + box['height'] - 240, steps=8); page.mouse.up(); page.wait_for_timeout(300)
+    check('dragging the floor pans the zoomed zone', page.locator('section.area-S').bounding_box()['y'] < y0 - 150)
+    page.locator('.plan-zoom').get_by_role('button', name='גודל מקורי').click(); page.wait_for_timeout(600)
     drag(page, cell(page, 'S-01-2'), cell(page, 'S-02-2'))
     check('drag works inside the focus view', 'SN-PURPLE' in cell(page, 'S-02-2').inner_text())
     page.locator('.zone-chips').get_by_role('button', name='ממתין לתיקון ג׳').click()
@@ -204,6 +232,31 @@ with sync_playwright() as p:
     row = page.locator('tbody tr').first.inner_text()
     check('packed list shows kit name, part number, note and slot', all(x in row for x in ['SABRY 84', '639370535', 'חסר מכסה, הוזמן', 'S-02-2', 'SN-PURPLE']))
     page.screenshot(path=f'{OUT}/15-packed.png')
+
+    # --- delete a row from the packed list
+    n_before = page.locator('tbody tr').count()
+    page.locator('tbody tr').first.get_by_role('button', name='מחיקת הקיט SN-PURPLE מהרשימה').click()
+    dlg = page.get_by_role('dialog')
+    check('deleting a packed row asks for confirmation', 'למחוק לצמיתות' in dlg.inner_text())
+    page.screenshot(path=f'{OUT}/16-packed-delete-confirm.png')
+    dlg.get_by_role('button', name='ביטול').click(); expect(page.get_by_role('dialog')).to_have_count(0)
+    check('cancel keeps the row', 'SN-PURPLE' in page.locator('tbody').inner_text())
+    page.locator('tbody tr').first.get_by_role('button', name='מחיקת הקיט SN-PURPLE מהרשימה').click()
+    page.get_by_role('dialog').get_by_role('button', name='כן, מחק').click()
+    expect(page.get_by_role('dialog')).to_have_count(0)
+    check('confirmed delete removes the row at once', 'SN-PURPLE' not in page.locator('tbody').inner_text() and (n_before == 1 or page.locator('tbody tr').count() == n_before - 1))
+    page.reload(); page.wait_for_load_state('networkidle')
+    check('deleted row is gone from the database', 'SN-PURPLE' not in page.locator('tbody').inner_text())
+    r = page.request.delete(BASE + '/api/kits/does-not-exist', data='{}', headers={'Content-Type': 'application/json'})
+    check('deleting an unknown kit answers 404', r.status == 404)
+
+    # --- floor plan labels
+    page.goto(BASE + '/'); page.wait_for_load_state('networkidle')
+    plan_text = page.locator('.plan').inner_text()
+    check('labels renamed: עמדת עבודת תחזוקה, ארון כלים', 'עמדת עבודת תחזוקה' in plan_text and 'ארון כלים' in plan_text
+          and 'עמדת הדרכה' not in plan_text and 'סל״ס' not in plan_text)
+    lbl = page.locator('.plan-fixture', has_text='עמדת עבודת תחזוקה')
+    check('new label fits its table', lbl.evaluate('e => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1'))
 
     # kit list shows name and note
     page.goto(BASE + '/kits?status=all'); page.wait_for_load_state('networkidle')

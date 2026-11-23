@@ -120,6 +120,17 @@ export async function applyKitAction(kitId: string, input: KitActionInput, db: P
   });
 }
 
+/** Permanently deletes a row from the "packed for evacuation" list (the kit and its history). Only packed kits. */
+export async function deletePackedKit(kitId: string, db: PrismaClient = defaultDb) {
+  return db.$transaction(async (tx) => {
+    const kit = await tx.kit.findUnique({ where: { id: kitId }, select: { status: true } });
+    if (!kit) throw new HttpError(404, 'הקיט לא נמצא');
+    if (kit.status !== 'PACKED') throw new HttpError(400, 'אפשר למחוק רק קיט מרשימת "נארז לפינוי"');
+    await tx.kitEvent.deleteMany({ where: { kitId } });
+    await tx.kit.delete({ where: { id: kitId } });
+  });
+}
+
 export type PackedRow = {
   id: string;
   serial: string;

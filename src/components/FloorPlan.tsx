@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { api } from '@/lib/client';
 import type { Catalog } from '@/lib/catalog';
 import type { DropOutcome } from '@/lib/dnd';
-import { PLAN_H, PLAN_W } from '@/lib/plan';
+import { CELL_W, PLAN_H, PLAN_W } from '@/lib/plan';
 import type { SlotDTO } from '@/lib/types';
 import { ZONES, zoneBox } from '@/lib/zones';
 import BuildingPlan from './BuildingPlan';
@@ -30,17 +30,78 @@ type Dialog =
 
 type Props = { initialSlots: SlotDTO[]; catalog: Catalog };
 type Camera = { x: number; y: number; s: number };
+/** Focus-view zoom: k = multiplier of the zone's default size (1 = 100%); cx/cy = view centre in drawing units (null = top centre). */
+type FocusView = { k: number; cx: number | null; cy: number | null };
+/** Camera-local measurements of the plan and the focused zone (see measureZone). */
+type ZoneMeasure = {
+  originX: number;
+  originY: number;
+  planX: number;
+  planY: number;
+  ux: number;
+  uy: number;
+  zone: { left: number; top: number; w: number; h: number };
+  vw: number;
+  vh: number;
+  boxLeft: number;
+  boxTop: number;
+};
 
 const ZOOM_MIN = 0.3;
 const ZOOM_MAX = 1.5;
 const ZOOM_STEP = 0.1;
 const ZOOM_KEY = 'plan-zoom';
 const INTRO_KEY = 'intro-played';
-/** Largest magnification the zone focus view uses. */
-const FOCUS_MAX_SCALE = 2.4;
 /** Breathing room (px) around a focused zone. */
 const FOCUS_MARGIN = 28;
+/** Room kept free at the top of a focused zone for the back bar. */
+const FOCUS_TOP = 66;
+/** Default zone size: up to this many times the "whole zone fits the height" size, filling the width when it can. */
+const FOCUS_FILL = 1.8;
+/** Squares never open larger than this (px wide) by default. */
+const FOCUS_MAX_CELL = 120;
+/** Focus-view zoom range, relative to the default size (100%). */
+const FOCUS_K_MIN = 0.4;
+const FOCUS_K_MAX = 3;
+const DEFAULT_VIEW: FocusView = { k: 1, cx: null, cy: null };
 const NO_CAMERA: Camera = { x: 0, y: 0, s: 1 };
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const roundK = (k: number) => Math.round(clamp(k, FOCUS_K_MIN, FOCUS_K_MAX) * 100) / 100;
+
+/** Default and fit-to-screen scales for a measured zone. */
+function zoneScales(m: ZoneMeasure) {
+  const fitW = (m.vw - FOCUS_MARGIN * 2) / (m.zone.w * m.ux);
+  const fitH = (m.vh - FOCUS_TOP - FOCUS_MARGIN) / (m.zone.h * m.uy);
+  const fit = Math.min(fitW, fitH);
+  const cellCap = FOCUS_MAX_CELL / (CELL_W * m.ux);
+  const base = Math.max(fit, Math.min(fitW, fitH * FOCUS_FILL, cellCap));
+  return { fit, base };
+}
+
+/** Camera for a focus view, with the centre clamped so the zone can't be panned out of sight. */
+function solveView(m: ZoneMeasure, v: FocusView) {
+  const s = zoneScales(m).base * v.k;
+  // One axis: [padStart, view - padEnd] is the usable band of the viewport.
+  const axis = (start: number, size: number, unit: number, view: number, padStart: number, padEnd: number, want: number | null, preferStart: boolean) => {
+    const lo = start * unit;
+    const hi = (start + size) * unit;
+    const shift = (padStart - padEnd) / 2 / s; // centre of the band relative to the viewport centre
+    if ((hi - lo) * s <= view - padStart - padEnd) return (lo + hi) / 2 - shift;
+    const min = lo + (view / 2 - padStart) / s;
+    const max = hi - (view / 2 - padEnd) / s;
+    return want === null ? (preferStart ? min : (lo + hi) / 2 - shift) : clamp(want * unit, min, max);
+  };
+  const px = axis(m.zone.left, m.zone.w, m.ux, m.vw, FOCUS_MARGIN, FOCUS_MARGIN, v.cx, false);
+  const py = axis(m.zone.top, m.zone.h, m.uy, m.vh, FOCUS_TOP, FOCUS_MARGIN, v.cy, true);
+  return {
+    s,
+    cx: px / m.ux,
+    cy: py / m.uy,
+    camera: { x: m.boxLeft + m.vw / 2 - m.originX - s * (m.planX + px), y: m.boxTop + m.vh / 2 - m.originY - s * (m.planY + py), s },
+  };
+}
+
+const cameraTransform = (c: Camera) => (c.s === 1 && c.x === 0 && c.y === 0 ? undefined : `translate(${c.x}px, ${c.y}px) scale(${c.s})`);
 
 export default function FloorPlan({ initialSlots, catalog }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -50,6 +111,10 @@ export default function FloorPlan({ initialSlots, catalog }: Props) {
   const [entering, setEntering] = useState(false);
   const [focusZone, setFocusZone] = useState<string | null>(null);
   const [camera, setCamera] = useState<Camera>(NO_CAMERA);
+  const [view, setView] = useState<FocusView>(DEFAULT_VIEW);
+  /** The focus view while a wheel / drag gesture writes the transform directly (committed to state when it ends). */
+  const liveView = useRef<FocusView | null>(null);
+  const commitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     try {
@@ -121,54 +186,68 @@ export default function FloorPlan({ initialSlots, catalog }: Props) {
 
   /* ---------- Zone focus: a camera move over the unchanged plan ---------- */
 
-  const computeCamera = useCallback(
-    (zoneId: string | null): Camera => {
+  /** Measures the plan and the zone in camera-local px, undoing the live camera transform (it may be mid-transition). */
+  const measureZone = useCallback(
+    (zoneId: string | null): ZoneMeasure | null => {
       const box = scrollRef.current;
       const cam = cameraRef.current;
       const plan = cam?.querySelector<HTMLElement>('.plan');
       const padded = zoneId ? zoneBox(zoneId, slots, 4) : null;
       // Areas along the top wall carry their name tag above the wall (drawing y ≈ 2–6); keep it in frame.
-      const target = padded && padded.top < 24 ? { ...padded, top: 1, h: padded.h + padded.top - 1 } : padded;
-      if (!box || !cam || !plan || !target) return NO_CAMERA;
-      // The live transform (mid-transition when switching zones quickly), not the last target.
-      const m = new DOMMatrixReadOnly(getComputedStyle(cam).transform === 'none' ? undefined : getComputedStyle(cam).transform);
+      const zone = padded && padded.top < 24 ? { ...padded, top: 1, h: padded.h + padded.top - 1 } : padded;
+      if (!box || !cam || !plan || !zone) return null;
+      const t = getComputedStyle(cam).transform;
+      const m = new DOMMatrixReadOnly(t === 'none' ? undefined : t);
       const now: Camera = { x: m.e, y: m.f, s: m.a || 1 };
       const camRect = cam.getBoundingClientRect();
       const planRect = plan.getBoundingClientRect();
       const boxRect = box.getBoundingClientRect();
-      // Undo the current camera transform to get untransformed (camera-local) measurements.
-      const originX = camRect.left - now.x;
-      const originY = camRect.top - now.y;
-      const planX = (planRect.left - camRect.left) / now.s;
-      const planY = (planRect.top - camRect.top) / now.s;
-      const ux = planRect.width / now.s / PLAN_W;
-      const uy = planRect.height / now.s / PLAN_H;
-      const bw = target.w * ux;
-      const bh = target.h * uy;
-      const s = Math.min(FOCUS_MAX_SCALE, (box.clientWidth - FOCUS_MARGIN * 2) / bw, (box.clientHeight - FOCUS_MARGIN * 2) / bh);
-      const cx = planX + (target.left + target.w / 2) * ux;
-      const cy = planY + (target.top + target.h / 2) * uy;
       return {
-        x: boxRect.left + box.clientWidth / 2 - originX - s * cx,
-        y: boxRect.top + box.clientHeight / 2 - originY - s * cy,
-        s,
+        originX: camRect.left - now.x,
+        originY: camRect.top - now.y,
+        planX: (planRect.left - camRect.left) / now.s,
+        planY: (planRect.top - camRect.top) / now.s,
+        ux: planRect.width / now.s / PLAN_W,
+        uy: planRect.height / now.s / PLAN_H,
+        zone,
+        vw: box.clientWidth,
+        vh: box.clientHeight,
+        boxLeft: boxRect.left,
+        boxTop: boxRect.top,
       };
     },
     [slots],
   );
 
+  /** Ends a wheel / drag gesture: the directly-written transform becomes React state again. */
+  function commitLive() {
+    clearTimeout(commitTimer.current);
+    const v = liveView.current;
+    liveView.current = null;
+    cameraRef.current?.classList.remove('cam-live');
+    if (v) setView(v);
+  }
+
   const focus = useCallback((zoneId: string | null) => {
     if (zoneId) scrollRef.current?.scrollTo({ top: 0, left: 0 });
+    clearTimeout(commitTimer.current);
+    liveView.current = null;
+    cameraRef.current?.classList.remove('cam-live');
+    setView(DEFAULT_VIEW);
     setFocusZone(zoneId);
   }, []);
 
   useLayoutEffect(() => {
-    setCamera(computeCamera(focusZone));
-  }, [focusZone, zoom, computeCamera]);
+    const m = focusZone ? measureZone(focusZone) : null;
+    setCamera(m ? solveView(m, view).camera : NO_CAMERA);
+  }, [focusZone, zoom, view, measureZone]);
 
   useEffect(() => {
     if (!focusZone) return;
-    const onResize = () => setCamera(computeCamera(focusZone));
+    const onResize = () => {
+      const m = measureZone(focusZone);
+      setCamera(m ? solveView(m, liveView.current ?? view).camera : NO_CAMERA);
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !dialog && !document.documentElement.classList.contains('is-dragging')) focus(null);
     };
@@ -178,7 +257,119 @@ export default function FloorPlan({ initialSlots, catalog }: Props) {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKey);
     };
-  }, [focusZone, computeCamera, dialog, focus]);
+  }, [focusZone, measureZone, dialog, focus, view]);
+
+  /** Focus view as it is on screen right now (mid-gesture included), with its centre resolved. */
+  function currentView(): { m: ZoneMeasure; v: FocusView; s: number } | null {
+    const m = focusZone ? measureZone(focusZone) : null;
+    if (!m) return null;
+    const v = liveView.current ?? view;
+    const r = solveView(m, v);
+    return { m, v: { k: v.k, cx: r.cx, cy: r.cy }, s: r.s };
+  }
+
+  /** Gesture frames bypass React (no re-render per event): write the transform, commit once the gesture settles. */
+  function applyLive(m: ZoneMeasure, v: FocusView, commitAfter: number | null) {
+    const cam = cameraRef.current;
+    if (!cam) return;
+    const r = solveView(m, v);
+    liveView.current = { k: v.k, cx: r.cx, cy: r.cy };
+    cam.classList.add('cam-live');
+    cam.style.transform = cameraTransform(r.camera) ?? '';
+    clearTimeout(commitTimer.current);
+    if (commitAfter !== null) commitTimer.current = setTimeout(commitLive, commitAfter);
+  }
+
+  /** Focus-view zoom buttons: keep the centre and let the camera transition carry the change. */
+  function zoomFocus(next: number | 'fit' | 'reset') {
+    const cur = currentView();
+    if (!cur) return;
+    commitLive();
+    if (next === 'reset') return setView(DEFAULT_VIEW);
+    if (next === 'fit') {
+      const { fit, base } = zoneScales(cur.m);
+      const z = cur.m.zone;
+      return setView({ k: Math.max(FOCUS_K_MIN, Math.floor((fit / base) * 100) / 100), cx: z.left + z.w / 2, cy: z.top + z.h / 2 });
+    }
+    setView({ ...cur.v, k: roundK(next) });
+  }
+
+  // Wheel: Ctrl + wheel zooms the map around the pointer (in every view); a plain wheel pans a focused zone.
+  const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
+  wheelRef.current = (e: WheelEvent) => {
+    const px = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+    const zoomGesture = e.ctrlKey || e.metaKey;
+    if (!focusZone) {
+      if (!zoomGesture) return; // plain wheel: native scrolling, as before
+      e.preventDefault();
+      const plan = cameraRef.current?.querySelector<HTMLElement>('.plan');
+      if (!plan) return;
+      const before = plan.getBoundingClientRect();
+      const fx = (e.clientX - before.left) / before.width;
+      const fy = (e.clientY - before.top) / before.height;
+      const next = Math.round(clamp(zoom * Math.exp(-e.deltaY * px * 0.0015), ZOOM_MIN, ZOOM_MAX) * 100) / 100;
+      if (next === zoom) return;
+      setZoom(next);
+      requestAnimationFrame(() => {
+        const after = plan.getBoundingClientRect();
+        scrollRef.current?.scrollBy({ left: after.left + fx * after.width - e.clientX, top: after.top + fy * after.height - e.clientY });
+      });
+      return;
+    }
+    e.preventDefault();
+    if (document.documentElement.classList.contains('is-dragging')) return;
+    const cur = currentView();
+    if (!cur) return;
+    const { m, v, s } = cur;
+    if (zoomGesture) {
+      const k = roundK(v.k * Math.exp(-e.deltaY * px * 0.0015));
+      const s2 = (s / v.k) * k;
+      // Keep the drawing point under the pointer where it is.
+      const ox = e.clientX - (m.boxLeft + m.vw / 2);
+      const oy = e.clientY - (m.boxTop + m.vh / 2);
+      const ux = (v.cx ?? 0) + ox / (s * m.ux);
+      const uy = (v.cy ?? 0) + oy / (s * m.uy);
+      applyLive(m, { k, cx: ux - ox / (s2 * m.ux), cy: uy - oy / (s2 * m.uy) }, 160);
+    } else {
+      const sideways = e.shiftKey && !e.deltaX;
+      const dx = (sideways ? e.deltaY : e.deltaX) * px;
+      const dy = sideways ? 0 : e.deltaY * px;
+      applyLive(m, { k: v.k, cx: (v.cx ?? 0) + dx / (s * m.ux), cy: (v.cy ?? 0) + dy / (s * m.uy) }, 160);
+    }
+  };
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!box) return;
+    const onWheel = (e: WheelEvent) => wheelRef.current(e);
+    box.addEventListener('wheel', onWheel, { passive: false });
+    return () => box.removeEventListener('wheel', onWheel);
+  }, []);
+
+  // Drag the empty background of a focused zone to pan (the squares keep their own drag-and-drop).
+  const pan = useRef<{ id: number; x: number; y: number; m: ZoneMeasure; v: FocusView; s: number } | null>(null);
+  function onPanStart(e: React.PointerEvent<HTMLDivElement>) {
+    if (!focusZone || e.button !== 0 || pan.current) return;
+    if ((e.target as HTMLElement).closest('.cell, button, a, input, textarea, select, .focus-bar')) return;
+    const cur = currentView();
+    if (!cur) return;
+    pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, ...cur };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.currentTarget.classList.add('panning');
+  }
+  function onPanMove(e: React.PointerEvent<HTMLDivElement>) {
+    const p = pan.current;
+    if (!p || e.pointerId !== p.id) return;
+    const dx = e.clientX - p.x;
+    const dy = e.clientY - p.y;
+    applyLive(p.m, { k: p.v.k, cx: (p.v.cx ?? 0) - dx / (p.s * p.m.ux), cy: (p.v.cy ?? 0) - dy / (p.s * p.m.uy) }, null);
+  }
+  function onPanEnd(e: React.PointerEvent<HTMLDivElement>) {
+    const p = pan.current;
+    if (!p || e.pointerId !== p.id) return;
+    pan.current = null;
+    e.currentTarget.classList.remove('panning');
+    commitLive();
+  }
 
   /* ---------- Data views ---------- */
 
@@ -300,22 +491,39 @@ export default function FloorPlan({ initialSlots, catalog }: Props) {
           ))}
         </div>
         <div className="plan-zoom" role="group" aria-label="תצוגת המפה">
-          <button className="btn small" onClick={() => setZoom(zoom - ZOOM_STEP)} disabled={zoom <= ZOOM_MIN} aria-label="הקטנה">
+          <button
+            className="btn small"
+            onClick={() => (focusZone ? zoomFocus(view.k - ZOOM_STEP) : setZoom(zoom - ZOOM_STEP))}
+            disabled={focusZone ? view.k <= FOCUS_K_MIN : zoom <= ZOOM_MIN}
+            aria-label="הקטנה"
+          >
             −
           </button>
-          <button className="btn small" onClick={() => setZoom(1)} aria-label="גודל מקורי">
-            {Math.round(zoom * 100)}%
+          <button className="btn small" onClick={() => (focusZone ? zoomFocus('reset') : setZoom(1))} aria-label="גודל מקורי">
+            {Math.round((focusZone ? view.k : zoom) * 100)}%
           </button>
-          <button className="btn small" onClick={() => setZoom(zoom + ZOOM_STEP)} disabled={zoom >= ZOOM_MAX} aria-label="הגדלה">
+          <button
+            className="btn small"
+            onClick={() => (focusZone ? zoomFocus(view.k + ZOOM_STEP) : setZoom(zoom + ZOOM_STEP))}
+            disabled={focusZone ? view.k >= FOCUS_K_MAX : zoom >= ZOOM_MAX}
+            aria-label="הגדלה"
+          >
             +
           </button>
-          <button className="btn small" onClick={fitToScreen}>
+          <button className="btn small" onClick={() => (focusZone ? zoomFocus('fit') : fitToScreen())}>
             התאם למסך
           </button>
         </div>
       </div>
 
-      <div className={`room-scroll${focusZone ? ' focused' : ''}`} ref={scrollRef}>
+      <div
+        className={`room-scroll${focusZone ? ' focused' : ''}`}
+        ref={scrollRef}
+        onPointerDown={onPanStart}
+        onPointerMove={onPanMove}
+        onPointerUp={onPanEnd}
+        onPointerCancel={onPanEnd}
+      >
         {activeZone && (
           <div className="focus-bar" role="status">
             <button className="btn primary back-btn" onClick={() => focus(null)}>
@@ -327,7 +535,7 @@ export default function FloorPlan({ initialSlots, catalog }: Props) {
         <div
           className="plan-camera"
           ref={cameraRef}
-          style={{ transform: camera.s === 1 && camera.x === 0 && camera.y === 0 ? undefined : `translate(${camera.x}px, ${camera.y}px) scale(${camera.s})` }}
+          style={{ transform: cameraTransform(camera) }}
         >
           <div className="plan-zoomed" style={{ zoom }}>
             <BuildingPlan slots={slots} catalog={catalog} focusZone={focusZone} onSelect={select} onDragStart={onDragStart} onFocusZone={focus} />

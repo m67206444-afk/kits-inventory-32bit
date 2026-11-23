@@ -359,6 +359,9 @@ h1, h2, h3, p { margin: 0; }
 .seg a.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
 .list-search { flex: 1; min-width: 220px; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; background: #fff; }
 .kits-page .table td { vertical-align: top; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 32px; padding: 5px 8px; }
+.icon-btn svg { flex-shrink: 0; }
 
 /* PDF report – A4, printed by the desktop app (printToPDF) or the browser print dialog */
 @page { size: A4; margin: 14mm 12mm 16mm; }
@@ -404,6 +407,11 @@ h1, h2, h3, p { margin: 0; }
 .room-scroll { position: relative; }
 .room-scroll.focused { overflow: hidden; height: clamp(380px, calc(100vh - 250px), 2400px); }
 .plan-camera { width: max-content; margin: 0 auto; transform-origin: 0 0; transition: transform 460ms var(--ease-in-out); }
+/* Wheel / drag pan and wheel zoom track the input 1:1; the camera transition only carries button presses and zone changes. */
+.plan-camera.cam-live { transition: none; }
+.room-scroll.focused { cursor: grab; touch-action: none; }
+.room-scroll.focused.panning { cursor: grabbing; }
+.room-scroll.focused.panning * { user-select: none; -webkit-user-select: none; }
 .plan-lines, .plan-room, .plan-fixture, .plan-entry-label { transition: opacity 0.42s var(--ease-out); }
 .plan .dim { opacity: 0; pointer-events: none; }
 .focus-bar {

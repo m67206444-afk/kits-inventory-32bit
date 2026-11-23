@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
-import { applyKitAction, intakeKit, loadPackedKits } from '@/lib/kits';
+import { applyKitAction, deletePackedKit, intakeKit, loadPackedKits } from '@/lib/kits';
 import { intakeSchema, kitActionSchema } from '@/lib/validation';
 import { freshDb } from './helpers';
 
@@ -109,5 +109,37 @@ describe('swap', () => {
     expect(await slotOf(b.id)).toBe('U-01-1');
     await act(a.id, { action: 'remove' });
     await act(b.id, { action: 'remove' });
+  });
+});
+
+describe('deleting a packed row', () => {
+  beforeAll(async () => {
+    for (const [area, zone] of [['S', 'SERVICEABLE'], ['U', 'UNSERVICEABLE']] as const)
+      for (const col of [1, 2]) await db.slot.create({ data: { code: `${area}-06-${col}`, area, zone, row: 6, col } });
+  });
+  async function onMap(intakeCode: string, code: string) {
+    const kit = await intake(intakeCode);
+    await act(kit.id, { action: 'repair', slotId: await slot(code) });
+    return kit;
+  }
+
+  it('permanently deletes a packed kit and its history', async () => {
+    const kit = await onMap('U-06-1', 'S-06-1');
+    await act(kit.id, { action: 'pack' });
+    expect((await loadPackedKits(db)).some((r) => r.id === kit.id)).toBe(true);
+    await deletePackedKit(kit.id, db);
+    expect(await db.kit.findUnique({ where: { id: kit.id } })).toBeNull();
+    expect(await db.kitEvent.count({ where: { kitId: kit.id } })).toBe(0);
+    expect((await loadPackedKits(db)).some((r) => r.id === kit.id)).toBe(false);
+  });
+
+  it('refuses to delete a kit that is not packed (still on the map)', async () => {
+    const kit = await onMap('U-06-2', 'S-06-2');
+    await expect(deletePackedKit(kit.id, db)).rejects.toMatchObject({ status: 400 });
+    expect(await slotOf(kit.id)).toBe('S-06-2');
+  });
+
+  it('answers 404 for an unknown kit', async () => {
+    await expect(deletePackedKit('no-such-kit', db)).rejects.toMatchObject({ status: 404 });
   });
 });
