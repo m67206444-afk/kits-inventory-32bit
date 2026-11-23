@@ -5,19 +5,21 @@ import { api } from '@/lib/client';
 import type { KitDTO, SlotDTO } from '@/lib/types';
 import Modal from '../Modal';
 import { useSubmit } from '../useSubmit';
+import NoteField from './NoteField';
 import SlotSelect from './SlotSelect';
 
-type Props = { kit: KitDTO; freeSlots: SlotDTO[]; onClose: () => void; onDone: (msg: string) => void };
+type Props = { kit: KitDTO; freeSlots: SlotDTO[]; initialSlotId?: string; onClose: () => void; onDone: (msg: string) => void };
 
-export default function FaultDialog({ kit, freeSlots, onClose, onDone }: Props) {
-  const [slotId, setSlotId] = useState('');
+export default function FaultDialog({ kit, freeSlots, initialSlotId, onClose, onDone }: Props) {
+  const [slotId, setSlotId] = useState(initialSlotId ?? '');
   const [fault, setFault] = useState('');
+  const [note, setNote] = useState(kit.note ?? '');
   const { busy, error, run } = useSubmit();
 
   function submit(e: FormEvent) {
     e.preventDefault();
     run(async () => {
-      await api(`/api/kits/${kit.id}`, { body: { action: 'fault', slotId, faultDescription: fault } });
+      await api(`/api/kits/${kit.id}`, { body: { action: 'fault', slotId, faultDescription: fault, note } });
       onDone('הקיט סומן כלא שמיש');
     });
   }
@@ -30,6 +32,7 @@ export default function FaultDialog({ kit, freeSlots, onClose, onDone }: Props) 
           <span>תיאור התקלה</span>
           <textarea value={fault} onChange={(e) => setFault(e.target.value)} rows={3} maxLength={1000} required autoFocus />
         </label>
+        <NoteField value={note} onChange={setNote} />
         {error && (
           <p className="form-error" role="alert">
             {error}

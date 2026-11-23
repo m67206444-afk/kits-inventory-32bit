@@ -1,6 +1,3 @@
-import { redirect } from 'next/navigation';
-import { getCurrentUser } from '@/lib/auth';
-import { Clearance } from '@/lib/rbac';
 import { loadKitRows, type KitRow } from '@/lib/kitList';
 import { parseStatusFilter, statusFilterLabel } from '@/lib/kitFilters';
 import { AREA_LABELS } from '@/lib/labels';
@@ -29,6 +26,7 @@ function Section({ title, rows, faulty }: { title: string; rows: KitRow[]; fault
               <th>עמדה</th>
               <th>{faulty ? 'תאריך כניסה' : 'שמיש מאז'}</th>
               {faulty && <th>תיאור תקלה</th>}
+              <th>הערה</th>
             </tr>
           </thead>
           <tbody>
@@ -44,6 +42,7 @@ function Section({ title, rows, faulty }: { title: string; rows: KitRow[]; fault
                 </td>
                 <td>{fmt(r.intakeDate)}</td>
                 {faulty && <td>{r.faultDescription || '—'}</td>}
+                <td>{r.note || '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -54,9 +53,6 @@ function Section({ title, rows, faulty }: { title: string; rows: KitRow[]; fault
 }
 
 export default async function ReportPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user = await getCurrentUser();
-  if (!user) redirect('/login');
-  if (user.clearance < Clearance.View) redirect('/');
   const params = await searchParams;
   const filter = parseStatusFilter(params.status);
   const rows = await loadKitRows(filter);
@@ -73,7 +69,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         <div>
           <h1>דוח מלאי קיטים – {statusFilterLabel(filter)}</h1>
           <p>
-            הופק: {fmt(now)} · על ידי: {user.fullName}
+            הופק: {fmt(now)}
           </p>
         </div>
       </header>

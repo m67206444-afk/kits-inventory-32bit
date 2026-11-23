@@ -5,10 +5,11 @@ import Missile from './Missile';
 
 type Phase = 'fly' | 'impact' | 'reveal' | 'out';
 
-const FLIGHT_MS = 2600;
-const IMPACT_MS = 550;
-const REVEAL_MS = 1500;
-const OUT_MS = 500;
+// Whole sequence ≈ 4.2s, skippable at any moment (click, Enter, Esc).
+const FLIGHT_MS = 2200;
+const IMPACT_MS = 450;
+const REVEAL_MS = 1100;
+const OUT_MS = 450;
 
 /** Spiral (corkscrew) path converging on the screen centre, relative to the centre. */
 function spiral(t: number, w: number, h: number) {
@@ -114,7 +115,10 @@ export default function MissileIntro({ onDone }: { onDone: () => void }) {
       </div>
 
       <div className="intro-flash" />
-      <img className="intro-logo" src="/logo.png" alt="" />
+      <div className="intro-emblem">
+        <img className="intro-logo" src="/logo.png" alt="" />
+        <p className="intro-title">ניהול מלאי קיטים</p>
+      </div>
       <p className="intro-skip">לחץ לדילוג</p>
     </div>
   );

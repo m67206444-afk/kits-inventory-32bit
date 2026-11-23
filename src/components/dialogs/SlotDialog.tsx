@@ -2,14 +2,17 @@
 
 import { useEffect, useState } from 'react';
 import { api, formatDate } from '@/lib/client';
+import type { Catalog } from '@/lib/catalog';
 import { EVENT_LABELS, ZONE_LABELS } from '@/lib/labels';
 import type { KitEventDTO, SlotDTO } from '@/lib/types';
 import Modal from '../Modal';
+import KitIdentity from '../KitIdentity';
 import { useSubmit } from '../useSubmit';
+import NoteField from './NoteField';
 
 type Props = {
   slot: SlotDTO;
-  canOperate: boolean;
+  catalog: Catalog;
   onClose: () => void;
   onDone: (msg: string) => void;
   onTransfer: () => void;
@@ -17,10 +20,14 @@ type Props = {
   onMove: () => void;
 };
 
-export default function SlotDialog({ slot, canOperate, onClose, onDone, onTransfer, onFault, onMove }: Props) {
+type Confirm = null | 'remove' | 'pack';
+
+export default function SlotDialog({ slot, catalog, onClose, onDone, onTransfer, onFault, onMove }: Props) {
   const kit = slot.kit!;
   const [events, setEvents] = useState<KitEventDTO[] | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  const [editingNote, setEditingNote] = useState(false);
+  const [note, setNote] = useState(kit.note ?? '');
   const { busy, error, run } = useSubmit();
 
   useEffect(() => {
@@ -39,12 +46,25 @@ export default function SlotDialog({ slot, canOperate, onClose, onDone, onTransf
       onDone('הקיט הוסר מהמערכת');
     });
 
+  const pack = () =>
+    run(async () => {
+      await api(`/api/kits/${kit.id}`, { body: { action: 'pack' } });
+      onDone(`הקיט ${kit.serial} נארז לפינוי ונרשם ברשימת "נארז לפינוי"`);
+    });
+
+  const saveNote = () =>
+    run(async () => {
+      await api(`/api/kits/${kit.id}`, { body: { action: 'note', note } });
+      onDone(note.trim() ? 'ההערה נשמרה' : 'ההערה נמחקה');
+    });
+
   const faulty = kit.status === 'UNSERVICEABLE';
 
   return (
     <Modal title={`עמדה ${slot.code}`} onClose={onClose} wide>
       <div className="kit-head">
         <span className={`status-pill ${faulty ? 'bad' : 'ok'}`}>{faulty ? 'ממתין לתיקון' : 'שמיש'}</span>
+        <KitIdentity catalog={catalog} sku={kit.sku} unknownText="מסח״א לא בקטלוג" />
         <span className="muted">אזור {ZONE_LABELS[slot.zone]}</span>
       </div>
 
@@ -54,7 +74,7 @@ export default function SlotDialog({ slot, canOperate, onClose, onDone, onTransf
           <dd dir="ltr">{kit.serial}</dd>
         </div>
         <div>
-          <dt>מק״ט</dt>
+          <dt>מסח״א / מק״ט</dt>
           <dd dir="ltr">{kit.sku}</dd>
         </div>
         <div>
@@ -67,9 +87,38 @@ export default function SlotDialog({ slot, canOperate, onClose, onDone, onTransf
             <dd>{kit.faultDescription}</dd>
           </div>
         )}
+        <div className="full note-block">
+          <dt>הערה</dt>
+          {editingNote ? (
+            <dd>
+              <NoteField value={note} onChange={setNote} autoFocus />
+              <div className="action-row">
+                <button className="btn primary small" onClick={saveNote} disabled={busy}>
+                  {busy ? 'שומר…' : 'שמירה'}
+                </button>
+                <button
+                  className="btn small"
+                  onClick={() => {
+                    setNote(kit.note ?? '');
+                    setEditingNote(false);
+                  }}
+                >
+                  ביטול
+                </button>
+              </div>
+            </dd>
+          ) : (
+            <dd className="note-view">
+              <span className={kit.note ? '' : 'muted'}>{kit.note || 'אין הערה'}</span>
+              <button className="btn small" onClick={() => setEditingNote(true)}>
+                {kit.note ? 'עריכת הערה' : 'הוספת הערה'}
+              </button>
+            </dd>
+          )}
+        </div>
       </dl>
 
-      {canOperate && !confirmRemove && (
+      {confirm === null && (
         <div className="action-row">
           {faulty ? (
             <button className="btn success" onClick={onTransfer}>
@@ -83,20 +132,41 @@ export default function SlotDialog({ slot, canOperate, onClose, onDone, onTransf
           <button className="btn" onClick={onMove}>
             העברת עמדה
           </button>
-          <button className="btn ghost-danger" onClick={() => setConfirmRemove(true)}>
+          <button className="btn ghost-danger" onClick={() => setConfirm('remove')}>
             הסרה מהמערכת
           </button>
+          {!faulty && (
+            <button className="btn pack" onClick={() => setConfirm('pack')}>
+              נארז לפינוי
+            </button>
+          )}
         </div>
       )}
 
-      {canOperate && confirmRemove && (
+      {confirm === 'remove' && (
         <div className="confirm-box">
           <p>להסיר את הקיט {kit.serial} מהמערכת? העמדה תתפנה, וההיסטוריה תישמר.</p>
           <div className="action-row">
             <button className="btn danger" onClick={remove} disabled={busy}>
               {busy ? 'מסיר…' : 'כן, הסר'}
             </button>
-            <button className="btn" onClick={() => setConfirmRemove(false)}>
+            <button className="btn" onClick={() => setConfirm(null)}>
+              ביטול
+            </button>
+          </div>
+        </div>
+      )}
+
+      {confirm === 'pack' && (
+        <div className="confirm-box pack">
+          <p>
+            לסמן את הקיט <bdi dir="ltr">{kit.serial}</bdi> כנארז לפינוי? הקיט יוסר מהמפה וירשם ברשימת &quot;נארז לפינוי&quot; עם תאריך האריזה.
+          </p>
+          <div className="action-row">
+            <button className="btn pack solid" onClick={pack} disabled={busy}>
+              {busy ? 'שומר…' : 'כן, נארז'}
+            </button>
+            <button className="btn" onClick={() => setConfirm(null)}>
               ביטול
             </button>
           </div>
@@ -124,7 +194,8 @@ export default function SlotDialog({ slot, canOperate, onClose, onDone, onTransf
                 {ev.note ? ` · ${ev.note}` : ''}
               </span>
               <small>
-                {ev.user} · {formatDate(ev.createdAt)}
+                {ev.actor ? `${ev.actor} · ` : ''}
+                {formatDate(ev.createdAt)}
               </small>
             </li>
           ))}
