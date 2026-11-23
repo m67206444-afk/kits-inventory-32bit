@@ -15,3 +15,4 @@ desktop/*.db
 desktop/kits-catalog
 desktop/dev-portable
 release/KitsInventory-Portable/
+release/data-preserved-*/
